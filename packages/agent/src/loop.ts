@@ -19,6 +19,8 @@ export interface RunTurnInput {
   /** Conversation so far; the new user turn should already be appended. */
   readonly messages: LoopMessage[];
   readonly confirmGate?: (call: ToolCall) => Promise<ConfirmDecision> | ConfirmDecision;
+  /** Calls to confirm besides the registry's destructive and expensive tools, e.g. host-only tools. */
+  readonly needsConfirm?: (call: ToolCall) => boolean;
   readonly onEvent?: (event: AgentEvent) => void;
   /**
    * maxTokens is a soft ceiling checked between steps: the turn stops before the
@@ -227,7 +229,7 @@ export async function runTurn(input: RunTurnInput): Promise<RunTurnResult> {
         const needsConfirm =
           !dryRun &&
           !approveAll &&
-          (isDestructive(call.name) || isExpensive(call.name));
+          (isDestructive(call.name) || isExpensive(call.name) || (input.needsConfirm?.(call) ?? false));
         if (needsConfirm && confirmGate) {
           emit({ type: "awaiting_confirmation", call });
           const decision = await confirmGate(call);

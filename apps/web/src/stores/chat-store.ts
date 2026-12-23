@@ -6,6 +6,7 @@ import type {
   ToolResult,
   LoopMessage,
 } from "@openreel/agent";
+import type { EditProposal } from "../services/agent/editing-session";
 import { resolveAIEditTarget, type AIEditTarget } from "../services/agent/edit-target";
 import { aiUndoCheckpoint } from "../services/agent/undo-checkpoint";
 
@@ -58,7 +59,14 @@ export interface ChatMessage {
 
 interface PendingConfirm {
   readonly call: ToolCall;
+  /** Why this call is asked about, when the tool has its own reason. */
+  readonly reason?: string;
   readonly resolve: (decision: ConfirmDecision) => void;
+}
+
+interface PendingProposal {
+  readonly proposal: EditProposal;
+  readonly resolve: (apply: boolean) => void;
 }
 
 export interface TokenUsage {
@@ -71,6 +79,8 @@ interface ChatState {
   status: ChatStatus;
   conversation: LoopMessage[];
   pendingConfirm: PendingConfirm | null;
+  /** Finished edits waiting for the user to apply or discard them. */
+  pendingProposal: PendingProposal | null;
   error: string | null;
   abortController: AbortController | null;
   lastTurnCommitted: boolean;
@@ -83,6 +93,7 @@ interface ChatState {
 
   send: (text: string) => Promise<void>;
   resolveConfirm: (decision: ConfirmDecision) => void;
+  resolveProposal: (apply: boolean) => void;
   stop: () => void;
   undoLastTurn: () => Promise<void>;
   syncHistory: () => void;
@@ -129,6 +140,13 @@ export function withoutFrameImages(messages: LoopMessage[]): LoopMessage[] {
   });
 }
 
+/** Tell the model its last edits were turned down, without inventing a message from the user. */
+export function withDeclinedNote(messages: LoopMessage[]): LoopMessage[] {
+  const last = messages[messages.length - 1];
+  const note = "[The user reviewed these edits and discarded them. The project is unchanged.]";
+  return last?.role === "assistant" ? [...messages.slice(0, -1), { ...last, content: last.content ? `${last.content}\n\n${note}` : note }] : messages;
+}
+
 function saveConversationSnapshot(state: ChatState): void {
   if (
     !state.currentConversationId ||
@@ -154,7 +172,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   messages: [],
   status: "idle",
   conversation: [],
-  pendingConfirm: null,
+  pendingConfirm: null, pendingProposal: null,
   error: null,
   abortController: null,
   lastTurnCommitted: false,
@@ -166,7 +184,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   send: async (text: string) => {
     // First, so the guards and the state they protect below still run in one synchronous stretch.
-    const { runTurn, runExclusive, makeDirectBYOKClient, validateAIEndpoint, EditingSession, editingToolDefs, editingToolReadOnly, executeEditingTool, EDITING_SYSTEM } = await loadChatRuntime();
+    const { runTurn, runExclusive, makeDirectBYOKClient, validateAIEndpoint, EditingSession, editingToolDefs, editingToolConfirmation, editingToolReadOnly, executeEditingTool, EDITING_SYSTEM } = await loadChatRuntime();
     const trimmed = text.trim();
     if (!trimmed) return;
     const current = get();
@@ -225,7 +243,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       status: "running",
       error: null,
       abortController: controller,
-      pendingConfirm: null,
+      pendingConfirm: null, pendingProposal: null,
       projectId: currentProjectId,
       currentConversationId: conversationId,
       conversationStartedAt,
@@ -284,14 +302,20 @@ export const useChatStore = create<ChatState>((set, get) => ({
           updateAssistant((m) => ({ ...m, toolCalls: m.toolCalls.map((tc) => event.callIds.includes(tc.id) ? { ...tc, status: "corrected" } : tc) }));
           break;
         case "error":
-          if (activeSeq === seq) set({ error: event.error.message });
+          if (activeSeq === seq && !host.declined) set({ error: event.error.message });
           break;
         case "awaiting_confirmation":
           break;
       }
     };
 
-    const host = new EditingSession(controller.signal);
+    const { agentAutoConfirm: autoConfirm, agentDryRun: dryRun, agentReviewEdits: reviewEdits } = useSettingsStore.getState();
+    const host = new EditingSession(controller.signal, reviewEdits && !dryRun ? {
+      review: (proposal) => new Promise<boolean>((resolve) => {
+        if (controller.signal.aborted || activeSeq !== seq) { resolve(false); return; }
+        set({ status: "awaiting_confirm", pendingProposal: { proposal, resolve } });
+      }),
+    } : {});
     let llm;
     try { llm = makeDirectBYOKClient({
       provider,
@@ -304,8 +328,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
       return;
     }
     const tools = editingToolDefs(provider === "anthropic" ? "anthropic" : "openai");
-    const autoConfirm = useSettingsStore.getState().agentAutoConfirm;
-    const dryRun = useSettingsStore.getState().agentDryRun;
 
     let result;
     try { result = await runExclusive(() =>
@@ -322,26 +344,32 @@ export const useChatStore = create<ChatState>((set, get) => ({
         atomic: true,
         signal: controller.signal,
         dryRun,
+        needsConfirm: (call) => editingToolConfirmation(call.name, call.args) !== null,
         confirmGate: autoConfirm
           ? () => "approve_for_turn"
-          : (call) =>
-              new Promise<ConfirmDecision>((resolve) => {
+          : (call) => {
+              const reason = editingToolConfirmation(call.name, call.args);
+              // The whole result is reviewed at the end, so reversible steps are not asked about one by one.
+              if (reviewEdits && reason === null) return "approve";
+              return new Promise<ConfirmDecision>((resolve) => {
                 if (controller.signal.aborted) { resolve("reject"); return; }
-                set({ status: "awaiting_confirm", pendingConfirm: { call, resolve } });
-              }),
+                set({ status: "awaiting_confirm", pendingConfirm: { call, resolve, ...(reason ? { reason } : {}) } });
+              });
+            },
         onEvent,
         turnLabel: "AI edit",
       }),
     );
     } catch (error) {
       if (activeSeq !== seq) return;
-      set({ status: controller.signal.aborted ? "idle" : "error", error: controller.signal.aborted ? null : error instanceof Error ? error.message : "The AI turn failed.", abortController: null, pendingConfirm: null, conversation: [] });
+      set({ status: controller.signal.aborted ? "idle" : "error", error: controller.signal.aborted ? null : error instanceof Error ? error.message : "The AI turn failed.", abortController: null, pendingConfirm: null, pendingProposal: null, conversation: [] });
       saveConversationSnapshot(get()); return;
     }
 
     // A reset() (or a newer turn) during the run supersedes this completion.
     if (activeSeq !== seq) return;
     const wasAborted = controller.signal.aborted;
+    const declined = !wasAborted && host.declined;
     const stopNotice =
       result.stoppedReason === "max_steps"
         ? `I stopped after reaching this turn's step limit. ${CONTINUE_NOTICE_PHRASE} if more work is needed.`
@@ -354,7 +382,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set((state) => ({
       messages: state.messages.map((message) => {
         if (message.id !== assistantId) return message;
-        const finalText = wasAborted ? "Cancelled. Pending edits were discarded." : !result.committed ? "The turn failed. No edits were applied." : result.text || message.text;
+        const finalText = wasAborted ? "Cancelled. Pending edits were discarded." : declined ? "Discarded. The project was not changed." : !result.committed ? "The turn failed. No edits were applied." : result.text || message.text;
         const emptyNotice =
           !finalText && result.stoppedReason === "end_turn"
             ? message.toolCalls.length > 0
@@ -371,8 +399,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
           toolCalls: message.toolCalls.map((tc) => !result.committed && tc.status === "retrying" ? { ...tc, status: "error" } : tc),
         };
       }),
-      conversation: result.committed ? withoutFrameImages(result.messages) : [],
-      status: wasAborted
+      // After a discarded proposal the talk goes on, so "make it shorter" still has something to refer to.
+      conversation: result.committed ? withoutFrameImages(result.messages) : declined ? withDeclinedNote(withoutFrameImages(result.messages)) : [],
+      status: wasAborted || declined
         ? "idle"
         : result.stoppedReason === "error"
           ? "error"
@@ -381,12 +410,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
       lastTurnUndoSize: result.committed && host.committed ? undoStackSize() : null,
       lastTurnActionId: result.committed && host.committed ? useProjectStore.getState().actionExecutor.getHistory().peekUndo?.()?.action.id ?? null : null,
       abortController: null,
-      pendingConfirm: null,
+      pendingConfirm: null, pendingProposal: null,
       usage: {
         inputTokens: state.usage.inputTokens + result.usage.inputTokens,
         outputTokens: state.usage.outputTokens + result.usage.outputTokens,
       },
-      error: wasAborted
+      error: wasAborted || declined
         ? null
         : result.stoppedReason === "error"
           ? (state.error ?? "The AI turn failed.")
@@ -398,15 +427,23 @@ export const useChatStore = create<ChatState>((set, get) => ({
   resolveConfirm: (decision: ConfirmDecision) => {
     const pending = get().pendingConfirm;
     if (!pending) return;
-    set({ pendingConfirm: null, status: "running" });
+    set({ pendingConfirm: null, pendingProposal: null, status: "running" });
     pending.resolve(decision);
   },
 
+  resolveProposal: (apply: boolean) => {
+    const pending = get().pendingProposal;
+    if (!pending) return;
+    set({ pendingProposal: null, status: "running" });
+    pending.resolve(apply);
+  },
+
   stop: () => {
-    const { abortController, pendingConfirm } = get();
+    const { abortController, pendingConfirm, pendingProposal } = get();
     pendingConfirm?.resolve("reject");
     abortController?.abort();
-    set({ pendingConfirm: null });
+    pendingProposal?.resolve(false);
+    set({ pendingConfirm: null, pendingProposal: null });
   },
 
   undoLastTurn: async () => {
@@ -472,12 +509,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
     state.pendingConfirm?.resolve("reject");
     state.abortController?.abort();
+    state.pendingProposal?.resolve(false);
     activeSeq++;
     set({
       messages: [],
       conversation: [],
       status: "idle",
-      pendingConfirm: null,
+      pendingConfirm: null, pendingProposal: null,
       error: null,
       abortController: null,
       lastTurnCommitted: false,
@@ -498,7 +536,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       messages: [],
       conversation: [],
       status: "idle",
-      pendingConfirm: null,
+      pendingConfirm: null, pendingProposal: null,
       error: null,
       abortController: null,
       lastTurnCommitted: false,
@@ -524,7 +562,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       messages: saved.messages,
       conversation: conversationFromMessages(saved.messages),
       status: "idle",
-      pendingConfirm: null,
+      pendingConfirm: null, pendingProposal: null,
       error: saved.error ?? null,
       abortController: null,
       lastTurnCommitted: false,
@@ -545,7 +583,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       messages: [],
       conversation: [],
       status: "idle",
-      pendingConfirm: null,
+      pendingConfirm: null, pendingProposal: null,
       error: null,
       abortController: null,
       lastTurnCommitted: false,
@@ -559,13 +597,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
   reset: () => {
     get().pendingConfirm?.resolve("reject");
     get().abortController?.abort();
+    get().pendingProposal?.resolve(false);
     // Supersede any in-flight turn so its completion can't write back.
     activeSeq++;
     set({
       messages: [],
       conversation: [],
       status: "idle",
-      pendingConfirm: null,
+      pendingConfirm: null, pendingProposal: null,
       error: null,
       abortController: null,
       lastTurnCommitted: false,

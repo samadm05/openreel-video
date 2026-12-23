@@ -5,7 +5,7 @@ import type { ToolCall } from "@openreel/agent";
 import { useChatStore } from "../../../stores/chat-store";
 import { useT } from "@openreel/i18n/react";
 
-export function InlineConfirmCard({ call }: { call: ToolCall }): JSX.Element {
+export function InlineConfirmCard({ call, reason }: { call: ToolCall; reason?: string }): JSX.Element {
   const t = useT();
   const resolveConfirm = useChatStore((s) => s.resolveConfirm);
   const argKeys = Object.keys(call.args ?? {});
@@ -17,8 +17,8 @@ export function InlineConfirmCard({ call }: { call: ToolCall }): JSX.Element {
         {t("Confirm action")}
       </div>
       <p className="mb-2 text-[12px] leading-5 text-fg-2">
-        {t("The assistant wants to run")}{" "}
-        <span className="font-mono text-fg">{call.name}</span>{t(", which may modify your project or incur cost.")}
+        {reason ? t(reason) : <>{t("The assistant wants to run")}{" "}
+        <span className="font-mono text-fg">{call.name}</span>{t(", which may modify your project or incur cost.")}</>}
       </p>
       {argKeys.length > 0 && (
         <pre className="mb-2 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded bg-bg-2 p-1.5 font-mono text-[10px] text-fg-2">

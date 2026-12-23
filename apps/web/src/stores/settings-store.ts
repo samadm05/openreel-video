@@ -53,6 +53,15 @@ export type AggregatorProvider = "kie-ai" | "freepik";
 import type { ChannelPreset } from "@openreel/core";
 export type SettingsTab = "general" | "ai-editor" | "api-keys" | "mcp" | "watch-folders" | "render-cache";
 
+/**
+ * How the assistant's edits reach the project. ask: applied at once, but removing things is confirmed first;
+ * review: everything is prepared and shown, then applied or discarded together; auto: applied without questions;
+ * preview: planned only, never applied.
+ */
+export type AgentApprovalMode = "ask" | "review" | "auto" | "preview";
+export const agentApprovalMode = (state: Pick<SettingsState, "agentDryRun" | "agentReviewEdits" | "agentAutoConfirm">): AgentApprovalMode =>
+  state.agentDryRun ? "preview" : state.agentReviewEdits ? "review" : state.agentAutoConfirm ? "auto" : "ask";
+
 function isLlmProvider(value: unknown): value is LlmProvider {
   return value === "openai-compatible" || value === "anthropic-compatible";
 }
@@ -88,6 +97,8 @@ interface SettingsState {
   agentAutoConfirm: boolean;
   /** Agent chat: plan tools without applying mutations. */
   agentDryRun: boolean;
+  /** Agent chat: show the finished edits and wait for approval before they reach the project. */
+  agentReviewEdits: boolean;
   /** Allow the in-app assistant to send requested source and timeline images. */
   agentFrameImages: boolean;
 
@@ -112,6 +123,8 @@ interface SettingsState {
   setMcpAutoAllowTrustedLocal: (enabled: boolean) => void;
   setAgentAutoConfirm: (enabled: boolean) => void;
   setAgentDryRun: (enabled: boolean) => void;
+  setAgentReviewEdits: (enabled: boolean) => void;
+  setAgentApprovalMode: (mode: AgentApprovalMode) => void;
   setAgentFrameImages: (enabled: boolean) => void;
   setDefaultAggregator: (provider: AggregatorProvider) => void;
   setElevenLabsModel: (model: string) => void;
@@ -152,6 +165,7 @@ export const useSettingsStore = create<SettingsState>()(
         mcpAutoAllowTrustedLocal: true,
         agentAutoConfirm: false,
         agentDryRun: false,
+        agentReviewEdits: false,
         agentFrameImages: true,
 
         cachedElevenLabsVoices: null,
@@ -191,6 +205,8 @@ export const useSettingsStore = create<SettingsState>()(
         setAgentFrameImages: (enabled: boolean) => set({ agentFrameImages: enabled }),
 
         setAgentDryRun: (enabled: boolean) => set({ agentDryRun: enabled }),
+        setAgentReviewEdits: (enabled: boolean) => set({ agentReviewEdits: enabled }),
+        setAgentApprovalMode: (mode: AgentApprovalMode) => set({ agentDryRun: mode === "preview", agentReviewEdits: mode === "review", agentAutoConfirm: mode === "auto" }),
 
         setDefaultAggregator: (provider: AggregatorProvider) =>
           set({ defaultAggregator: provider }),
@@ -307,6 +323,7 @@ export const useSettingsStore = create<SettingsState>()(
           mcpAutoAllowTrustedLocal: state.mcpAutoAllowTrustedLocal,
           agentAutoConfirm: state.agentAutoConfirm,
           agentDryRun: state.agentDryRun,
+          agentReviewEdits: state.agentReviewEdits,
           agentFrameImages: state.agentFrameImages,
         }),
       },

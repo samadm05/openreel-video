@@ -1,0 +1,221 @@
+import {
+  buildFirstCut, planFirstCut, planHighlights, scoreSpeech,
+  type FirstCutApproach, type FirstCutBuildOptions, type FirstCutLook, type FirstCutPacing, type FirstCutPlan, type FirstCutSegment, type FirstCutTitle, type FootageEntry,
+} from "@openreel/core/intelligence";
+import type { TranscriptWord } from "@openreel/core/captions/transcript";
+import type { CaptionAnimationStyle, MediaItem, Project } from "@openreel/core";
+import { getMediaIntelligenceStore, loadFootageEntries } from "../../stores/media-intelligence-store";
+import { getSourceTranscriptStore } from "../../stores/source-transcript-store";
+
+export type CutAspect = "9:16" | "4:5" | "1:1" | "16:9" | "project";
+export const CUT_ASPECTS: readonly CutAspect[] = ["9:16", "4:5", "1:1", "16:9", "project"];
+const SIZES: Record<Exclude<CutAspect, "project">, { width: number; height: number }> = {
+  "9:16": { width: 1080, height: 1920 }, "4:5": { width: 1080, height: 1350 }, "1:1": { width: 1080, height: 1080 }, "16:9": { width: 1920, height: 1080 },
+};
+export const cutSize = (aspect: CutAspect, project: Project) =>
+  aspect === "project" ? { width: project.settings.width, height: project.settings.height } : SIZES[aspect];
+
+export interface CutCaptions { readonly animationStyle: CaptionAnimationStyle; readonly maxWords: number; readonly removeFillers: boolean }
+export const DEFAULT_CUT_CAPTIONS: CutCaptions = { animationStyle: "word-highlight", maxWords: 4, removeFillers: true };
+
+/** How a cut looks, whoever planned it. */
+export interface CutFinish {
+  readonly aspect: CutAspect;
+  readonly captions: CutCaptions | null;
+  readonly look?: Partial<FirstCutLook>;
+  readonly musicMediaId?: string;
+  readonly musicVolume?: number;
+  readonly logoMediaId?: string;
+  readonly fitMode?: "cover" | "contain";
+}
+
+export interface FirstCutRequest extends CutFinish {
+  readonly name: string;
+  readonly goal: string;
+  readonly targetDuration: number;
+  readonly pacing: FirstCutPacing;
+  readonly approach: FirstCutApproach;
+  readonly hookTexts?: readonly string[];
+  readonly ctaText?: string;
+  readonly mediaIds?: readonly string[];
+  /** Alternatives with different openings, each in its own sequence. */
+  readonly variants: number;
+}
+
+export interface MadeCut {
+  readonly sequenceId: string | null;
+  readonly sequenceName: string;
+  readonly duration: number;
+  readonly captionCount: number;
+  readonly approach: FirstCutPlan["approach"];
+  readonly segments: readonly FirstCutSegment[];
+  readonly titles: readonly FirstCutTitle[];
+  readonly notices: readonly string[];
+}
+export interface CutsResult { readonly project: Project; readonly cuts: readonly MadeCut[] }
+
+export interface PrepareOptions { readonly signal?: AbortSignal; readonly onProgress?: (fraction: number, message: string) => void; readonly transcribe?: boolean }
+
+const findMedia = (project: Project, id: string): MediaItem => {
+  const media = project.mediaLibrary.items.find((item) => item.id === id);
+  if (!media) throw new Error("A chosen media item is no longer in the project.");
+  return media;
+};
+const stopIfAborted = (signal?: AbortSignal) => { if (signal?.aborted) throw new DOMException("Cancelled.", "AbortError"); };
+
+/**
+ * Look at (and optionally transcribe) the footage a cut may use. Results come from the cache when there are any.
+ * One unreadable file does not stop the rest: it is left out and named in `problems`.
+ */
+export async function prepareFootage(project: Project, mediaIds: readonly string[] | undefined, options: PrepareOptions = {}): Promise<{ entries: FootageEntry[]; problems: string[] }> {
+  const items = project.mediaLibrary.items.filter((item) => (item.type === "video" || item.type === "image") && !item.isPlaceholder && (!mediaIds || mediaIds.includes(item.id)));
+  if (!items.length) throw new Error("Add at least one video or image to the project first.");
+  const problems: string[] = [], usable: string[] = [];
+  const store = getMediaIntelligenceStore();
+  for (const [index, media] of items.entries()) {
+    stopIfAborted(options.signal);
+    const report = (part: number, message: string) => options.onProgress?.((index + part) / items.length, `${media.name}: ${message}`);
+    report(0, "looking at the footage");
+    const unsubscribe = store.subscribe((state) => { const e = state.entries[media.id]; if (e?.status === "analyzing") report((e.progress ?? 0) * (options.transcribe ? 0.4 : 0.98), (e.message ?? "analyzing").toLowerCase()); });
+    const analyzed = await store.getState().analyze(media, { signal: options.signal }).finally(unsubscribe);
+    stopIfAborted(options.signal);
+    if (!analyzed.analysis) { problems.push(`${media.name}: ${analyzed.error ?? "the file is not available"}`); continue; }
+    usable.push(media.id);
+    if (options.transcribe && media.type === "video" && analyzed.analysis.audio?.activity.length) {
+      const transcripts = getSourceTranscriptStore();
+      const known = await transcripts.getState().refresh(media);
+      if (known.status === "ready") continue;
+      const stop = transcripts.subscribe((state) => { const e = state.entries[media.id]; if (e?.status === "transcribing") report(0.4 + 0.58 * (e.progress ?? 0), e.message ?? "listening for speech"); });
+      const done = await transcribeCancellable(media, options.signal).finally(stop);
+      if (done.status === "error" && done.error) problems.push(`${media.name}: ${done.error}`);
+    }
+  }
+  if (!usable.length) throw new Error(problems[0] ?? "None of the footage could be read.");
+  options.onProgress?.(1, "Footage ready");
+  return { entries: await loadFootageEntries(project, usable), problems };
+}
+
+/** Transcribe a source on this device, stopping the background task when the caller gives up. */
+export async function transcribeCancellable(media: MediaItem, signal?: AbortSignal) {
+  const { backgroundTasks } = await import("@openreel/core/tasks/task-registry");
+  const job = getSourceTranscriptStore().getState().transcribe(media);
+  if (!signal) return job;
+  const cancel = () => { for (const task of backgroundTasks.getSnapshot()) if (task.kind === "transcription" && task.can.cancel && task.title === `Transcribing ${media.name}`) backgroundTasks.cancel(task.id); };
+  signal.addEventListener("abort", cancel, { once: true });
+  if (signal.aborted) cancel();
+  try { return await job; } finally { signal.removeEventListener("abort", cancel); stopIfAborted(signal); }
+}
+
+const wordsOf = (entries: readonly FootageEntry[]): Map<string, readonly TranscriptWord[]> =>
+  new Map(entries.flatMap((entry) => (entry.transcript ? [[entry.mediaId, entry.transcript.words] as const] : [])));
+
+function finishOptions(project: Project, finish: CutFinish, name: string, words: FirstCutBuildOptions["words"]): FirstCutBuildOptions {
+  const music = finish.musicMediaId ? findMedia(project, finish.musicMediaId) : null;
+  if (finish.logoMediaId && findMedia(project, finish.logoMediaId).type !== "image") throw new Error("The logo must be an image.");
+  return {
+    name, settings: cutSize(finish.aspect, project), words, captions: finish.captions,
+    ...(finish.look ? { look: finish.look } : {}),
+    ...(finish.fitMode ? { fitMode: finish.fitMode } : {}),
+    music: music ? { mediaId: music.id, duration: music.metadata.duration, ...(finish.musicVolume !== undefined ? { volume: finish.musicVolume } : {}) } : null,
+    logo: finish.logoMediaId ? { mediaId: finish.logoMediaId } : null,
+  };
+}
+
+const made = (built: ReturnType<typeof buildFirstCut>, plan: FirstCutPlan): MadeCut => ({
+  sequenceId: built.sequenceId ?? built.project.activeSequenceId ?? null, sequenceName: built.sequenceName, duration: built.project.timeline.duration,
+  captionCount: built.captionCount, approach: plan.approach, segments: plan.segments, titles: plan.titles, notices: plan.notices,
+});
+
+/** Plan and build one cut, or several with different openings. Pure apart from generated ids. */
+export function makeFirstCuts(project: Project, entries: readonly FootageEntry[], request: FirstCutRequest, beats?: readonly number[]): CutsResult {
+  const count = Math.min(6, Math.max(1, Math.round(request.variants)));
+  const words = wordsOf(entries);
+  const music = request.musicMediaId ? findMedia(project, request.musicMediaId) : null;
+  let current = project;
+  const cuts: MadeCut[] = [];
+  for (let variant = 0; variant < count; variant++) {
+    const hooks = request.hookTexts?.filter((text) => text.trim()) ?? [];
+    const plan = planFirstCut(entries, {
+      goal: request.goal, targetDuration: request.targetDuration, pacing: request.pacing, approach: request.approach, variant,
+      ...(hooks.length ? { hookText: hooks[variant % hooks.length] } : {}),
+      ...(request.ctaText ? { ctaText: request.ctaText } : {}),
+      ...(music ? { music: { mediaId: music.id, duration: music.metadata.duration, ...(beats?.length ? { beats } : {}) } } : {}),
+    });
+    const built = buildFirstCut(current, plan, finishOptions(current, request, count > 1 ? `${request.name} ${variant + 1}` : request.name, words));
+    current = built.project;
+    cuts.push(made(built, plan));
+  }
+  return { project: current, cuts };
+}
+
+export interface ShortsRequest extends CutFinish { readonly count: number; readonly minDuration: number; readonly maxDuration: number; readonly goal?: string; readonly mediaIds?: readonly string[] }
+export interface MadeShort extends MadeCut { readonly title: string; readonly reasons: readonly string[]; readonly mediaId: string; readonly sourceStart: number; readonly sourceEnd: number }
+
+/** Turn the strongest self-contained passages of long recordings into separate, independently editable sequences. */
+export function makeShorts(project: Project, entries: readonly FootageEntry[], request: ShortsRequest): { project: Project; shorts: readonly MadeShort[] } {
+  const sources = entries.flatMap((e) => (e.mediaType === "video" && e.transcript?.words.length ? [{ mediaId: e.mediaId, transcript: e.transcript }] : []));
+  if (!sources.length) throw new Error("Shorts are picked from what is said, so the footage needs a transcript first.");
+  const picks = planHighlights(sources, { count: Math.min(12, Math.max(1, Math.round(request.count))), minDuration: request.minDuration, maxDuration: request.maxDuration, ...(request.goal ? { goal: request.goal } : {}) });
+  if (!picks.length) throw new Error(`No passage of ${request.minDuration}–${request.maxDuration} s stands on its own. Try a shorter minimum length.`);
+  const words = wordsOf(entries);
+  let current = project;
+  const shorts: MadeShort[] = [];
+  for (const pick of picks) {
+    const ranges = pick.segments.flatMap((segment) => segment.ranges);
+    const plan = planFromRanges(project, ranges.map((range) => ({ mediaId: pick.mediaId, start: range.start, end: range.end, reason: pick.title })), []);
+    const built = buildFirstCut(current, plan, finishOptions(current, request, pick.title, words));
+    current = built.project;
+    shorts.push({ ...made(built, plan), title: pick.title, reasons: pick.reasons, mediaId: pick.mediaId, sourceStart: pick.start, sourceEnd: pick.end });
+  }
+  return { project: current, shorts };
+}
+
+export interface CutRange { readonly mediaId: string; readonly start: number; readonly end: number; readonly keepAudio?: boolean; readonly overlayAt?: number; readonly reason?: string }
+export interface CutTitle { readonly text: string; readonly at: number; readonly duration: number; readonly kind?: "hook" | "cta" }
+
+/** A plan from explicit source ranges: played one after another, with optional cutaways placed over them. */
+export function planFromRanges(project: Project, ranges: readonly CutRange[], titles: readonly CutTitle[]): FirstCutPlan {
+  const media = new Map(project.mediaLibrary.items.map((item) => [item.id, item]));
+  const segments: FirstCutSegment[] = [];
+  const PAD = 0.04;
+  let at = 0;
+  for (const [index, range] of ranges.entries()) {
+    const item = media.get(range.mediaId);
+    if (!item || (item.type !== "video" && item.type !== "image")) throw new Error(`Range ${index + 1}: mediaId must be a video or image from list_media.`);
+    if (!(range.end > range.start)) throw new Error(`Range ${index + 1}: end must be after start.`);
+    const length = item.type === "video" ? item.metadata.duration : Infinity;
+    if (range.start >= length || range.end > length + 0.1) throw new Error(`Range ${index + 1} ends after ${item.name} (${length.toFixed(2)} s).`);
+    const overlay = range.overlayAt !== undefined;
+    const spoken = !overlay && item.type === "video" && range.keepAudio !== false;
+    const sourceStart = item.type === "image" ? 0 : Math.max(0, range.start - (spoken ? PAD : 0));
+    const sourceEnd = item.type === "image" ? range.end - range.start : Math.min(length, range.end + (spoken ? PAD : 0));
+    const duration = sourceEnd - sourceStart;
+    segments.push({
+      mediaId: item.id, mediaType: item.type, sourceStart, sourceEnd, start: overlay ? range.overlayAt! : at, duration,
+      role: overlay ? "broll" : at === 0 ? "hook" : "body", layer: overlay ? "overlay" : "main", keepAudio: overlay ? range.keepAudio === true : item.type === "video" && range.keepAudio !== false,
+      reason: range.reason ?? "Chosen range",
+    });
+    if (!overlay) at += duration;
+  }
+  if (!(at > 0)) throw new Error("Give at least one range that is not an overlay.");
+  const late = segments.find((s) => s.layer === "overlay" && s.start + s.duration > at + 0.05);
+  if (late) throw new Error(`An overlay runs past the end of the cut (${at.toFixed(2)} s).`);
+  for (const title of titles) if (title.at >= at) throw new Error(`The title "${title.text.slice(0, 40)}" starts after the end of the cut (${at.toFixed(2)} s).`);
+  return {
+    approach: segments.some((s) => s.layer === "main" && s.keepAudio) ? "talking" : "montage", duration: at, segments, notices: [],
+    titles: titles.map((title) => ({ kind: title.kind ?? "hook", text: title.text, start: title.at, duration: Math.min(title.duration, at - title.at) })),
+  };
+}
+
+/** Build a sequence from explicit ranges. */
+export function makeCutFromRanges(project: Project, entries: readonly FootageEntry[], ranges: readonly CutRange[], titles: readonly CutTitle[], finish: CutFinish & { name: string }): CutsResult {
+  const plan = planFromRanges(project, ranges, titles);
+  const built = buildFirstCut(project, plan, finishOptions(project, finish, finish.name, wordsOf(entries)));
+  return { project: built.project, cuts: [made(built, plan)] };
+}
+
+/** The strongest lines of the footage, as suggestions for an opening title. */
+export function suggestHooks(entries: readonly FootageEntry[], goal: string, limit = 4): string[] {
+  return entries.flatMap((e) => (e.transcript ? scoreSpeech(e.mediaId, e.transcript, { goal }) : []))
+    .filter((s) => !s.retake && s.text.length <= 90 && s.hook > 0.3).sort((a, b) => b.hook + b.relevance - a.hook - a.relevance).slice(0, limit).map((s) => s.text);
+}

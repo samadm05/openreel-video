@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   projectState: { hasOpenProject: true, projectId: "project-a", timelineDuration: undefined as number | undefined,
     targetClips: [] as { id: string; trackId: string; mediaId: string; startTime: number; duration: number }[], legacyUndoSize: 0 },
   undoStackSize: 0,
+  session: {} as { review?: (proposal: unknown) => Promise<boolean>; decline?: () => void },
   settings: {
     defaultLlmProvider: "openai-compatible" as string | null,
     llmBaseUrl: "https://gateway.example/v1",
@@ -21,6 +22,7 @@ const h = vi.hoisted(() => ({
     configuredServices: ["openai-compatible"] as string[],
     agentAutoConfirm: false,
     agentDryRun: false,
+    agentReviewEdits: false,
   },
 }));
 
@@ -43,10 +45,11 @@ vi.mock("../services/agent/live-host", () => ({
 }));
 
 vi.mock("../services/agent/direct-llm-transport", () => ({ makeDirectBYOKClient: h.makeBYOKClient, validateAIEndpoint: (url: string) => url.replace(/\/(chat\/completions|messages)\/?$/, "").replace(/\/+$/, "") }));
-vi.mock("../services/agent/editing-session", () => ({ EditingSession: class { committed = true;
+vi.mock("../services/agent/editing-session", () => ({ EditingSession: class { committed = true; declined = false;
+  constructor(_signal?: AbortSignal, options: { review?: (proposal: unknown) => Promise<boolean> } = {}) { h.session.review = options.review; h.session.decline = () => { this.declined = true; this.committed = false; }; }
   getProject() { return { id: h.projectState.projectId, timeline: { tracks: [{ id: "main", clips: h.projectState.targetClips, transitions: [] }], markers: [] }, mediaLibrary: { items: [] } }; }
 } }));
-vi.mock("../services/agent/editing-tools", () => ({ editingToolDefs: () => [], editingToolReadOnly: () => false, executeEditingTool: vi.fn(), EDITING_SYSTEM: "system" }));
+vi.mock("../services/agent/editing-tools", () => ({ editingToolDefs: () => [], editingToolConfirmation: (name: string) => name === "transcribe_media" ? "Downloads a model" : null, editingToolReadOnly: () => false, executeEditingTool: vi.fn(), EDITING_SYSTEM: "system" }));
 vi.mock("./ai-connection-store", () => ({ useAIConnectionStore: { getState: () => h.connection } }));
 
 vi.mock("./settings-store", () => ({
@@ -107,6 +110,7 @@ describe("chat-store", () => {
     h.settings.configuredServices = ["openai-compatible"];
     h.settings.agentAutoConfirm = false;
     h.settings.agentDryRun = false;
+    h.settings.agentReviewEdits = false;
     h.undoStackSize = 0;
     h.getTool.mockImplementation((_name: string) => ({ domain: "read" }));
     h.selectToolsForPrompt.mockReturnValue([]);
@@ -598,6 +602,64 @@ describe("chat-store", () => {
     expect(decision).toBe("approve_for_turn");
     expect(store().pendingConfirm).toBeNull();
     expect(store().status).toBe("idle");
+  });
+
+  describe("review before applying", () => {
+    const proposal = { label: "AI edit", before: {}, after: {} };
+    const reviewed = () => impl(async ({ messages }) => {
+      const applied = await h.session.review!(proposal);
+      if (!applied) h.session.decline!();
+      return { text: "Tightened the intro.", messages: [...messages, { role: "assistant", content: "Tightened the intro.", toolUses: [] }], toolCalls: 1, stoppedReason: applied ? "end_turn" : "error", committed: applied };
+    });
+    beforeEach(() => { h.settings.agentReviewEdits = true; });
+
+    it("waits for the user, then finishes the turn when they apply", async () => {
+      h.runTurn.mockImplementation(reviewed());
+      const turn = store().send("tighten the intro");
+      await vi.waitFor(() => expect(store().pendingProposal?.proposal).toBe(proposal));
+      expect(store().status).toBe("awaiting_confirm");
+      store().resolveProposal(true);
+      await turn;
+      expect(store()).toMatchObject({ status: "idle", pendingProposal: null, lastTurnCommitted: true, error: null });
+    });
+
+    it("treats a discarded proposal as a choice, not an error, and keeps the conversation", async () => {
+      h.runTurn.mockImplementation(reviewed());
+      const turn = store().send("tighten the intro");
+      await vi.waitFor(() => expect(store().pendingProposal).not.toBeNull());
+      store().resolveProposal(false);
+      await turn;
+      expect(store()).toMatchObject({ status: "idle", lastTurnCommitted: false, error: null });
+      expect(store().messages.at(-1)!.text).toMatch(/Discarded/);
+      expect(store().conversation.at(-1)).toHaveProperty("content", expect.stringContaining("discarded them. The project is unchanged."));
+    });
+
+    it("stopping while a proposal is open cancels the turn", async () => {
+      h.runTurn.mockImplementation(reviewed());
+      const turn = store().send("tighten the intro");
+      await vi.waitFor(() => expect(store().pendingProposal).not.toBeNull());
+      store().stop();
+      await turn;
+      expect(store()).toMatchObject({ status: "idle", pendingProposal: null, lastTurnCommitted: false });
+      expect(store().messages.at(-1)!.text).toMatch(/Cancelled/);
+    });
+
+    it("does not ask about each removal, but still asks before a model download", async () => {
+      let removal: unknown, asked = false;
+      h.runTurn.mockImplementation(impl(async ({ confirmGate, needsConfirm, messages }) => {
+        const download = { id: "t2", name: "transcribe_media", args: {} };
+        removal = await confirmGate!({ id: "t1", name: "remove_clip", args: {} });
+        expect(needsConfirm!(download)).toBe(true);
+        asked = await confirmGate!(download) === "approve";
+        return { text: "ok", messages, toolCalls: 2, stoppedReason: "end_turn", committed: true };
+      }));
+      const turn = store().send("clean up");
+      await vi.waitFor(() => expect(store().pendingConfirm).toMatchObject({ reason: "Downloads a model" }));
+      expect(removal).toBe("approve");
+      store().resolveConfirm("approve");
+      await turn;
+      expect(asked).toBe(true);
+    });
   });
 
   it("passes dryRun to runTurn when the dry-run policy is on", async () => {

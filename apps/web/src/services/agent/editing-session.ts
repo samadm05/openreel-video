@@ -21,6 +21,21 @@ function projectRevision(project: Project): string {
   return JSON.stringify({ ...editSnapshot(project), mediaLibrary: { items: project.mediaLibrary.items.map((m) => ({ id: m.id, name: m.name, metadata: m.metadata, sourceFile: m.sourceFile, blobRevision: blobRevision(m.blob) })) }, id: project.id, modifiedAt: project.modifiedAt });
 }
 
+/** A finished set of draft edits, offered to the user before anything reaches the project. */
+export interface EditProposal {
+  readonly label: string;
+  readonly before: Project;
+  readonly after: Project;
+}
+/** The user looked at a proposal and declined it. Not a failure: the project is unchanged. */
+export class ProposalDeclinedError extends Error {
+  constructor() { super("You discarded these edits. The project was not changed."); this.name = "ProposalDeclinedError"; }
+}
+export interface EditingSessionOptions {
+  /** Asked once per turn, with every edit prepared. Resolving false discards them. */
+  readonly review?: (proposal: EditProposal) => Promise<boolean>;
+}
+
 /** Engine actions run on an isolated draft. Exactly one snapshot enters UI history. */
 export class EditingSession implements EditingHost {
   private draft!: Project;
@@ -32,7 +47,9 @@ export class EditingSession implements EditingHost {
   private exportRequested = false;
   private portable = false;
   committed = false;
-  constructor(private signal?: AbortSignal) {}
+  /** The user was shown the edits and turned them down. */
+  declined = false;
+  constructor(readonly signal?: AbortSignal, private options: EditingSessionOptions = {}) {}
   requireOpenProject(): void { if (!useProjectStore.getState().hasOpenProject) throw new Error("Open a project first"); }
   async inspectFrames(request: import("@openreel/agent/visual-tools").FrameRequest) {
     const { inspectFrames } = await import("./frame-inspection");
@@ -60,10 +77,18 @@ export class EditingSession implements EditingHost {
     }
     return result;
   }
-  async commitTransaction(_handle: TxnHandle, label: string): Promise<void> {
+  private assertCurrent(): void {
     if (this.signal?.aborted) throw new Error("Edit cancelled");
     const current = useProjectStore.getState();
     if (!current.hasOpenProject || current.actionExecutor !== this.owner || projectRevision(current.getFullProject()) !== this.revision) throw new Error("The project changed while the edit was being prepared. No changes were applied; try again.");
+  }
+  async commitTransaction(_handle: TxnHandle, label: string): Promise<void> {
+    this.assertCurrent();
+    if (this.hasChanges && this.options.review) {
+      if (!(await this.options.review({ label, before: this.original, after: this.draft }))) { this.declined = true; throw new ProposalDeclinedError(); }
+      // The project may have been edited while the proposal was open.
+      this.assertCurrent();
+    }
     if (this.hasChanges) {
       const store = useProjectStore.getState();
       store.beginHistoryGroup(label);
@@ -78,7 +103,15 @@ export class EditingSession implements EditingHost {
   async rollbackTransaction(): Promise<void> { this.hasChanges = false; this.exportRequested = false; }
   async runJob() { return { ok: false, error: "This job is unavailable in the local AI workspace" }; }
   requestExport(): void { this.exportRequested = true; }
-  replaceDraft(project: Project): void { this.draft = project; this.hasChanges = true; }
+  /**
+   * Built-in tools may add content that the shareable edit format cannot hold (word-timed captions, more sequences),
+   * as the rest of the editor does. The draft then stops being checked against that format.
+   */
+  allowRichContent(): void { this.portable = false; }
+  replaceDraft(project: Project, options: { rich?: boolean } = {}): void {
+    if (options.rich) this.allowRichContent();
+    this.draft = project; this.hasChanges = true;
+  }
   async relinkMedia(mediaId: string, file: File): Promise<void> {
     const old = this.draft.mediaLibrary.items.find((m) => m.id === mediaId);
     if (!old) throw new Error("Missing media reference");

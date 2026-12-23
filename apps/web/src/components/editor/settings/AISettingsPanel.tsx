@@ -7,13 +7,15 @@ import { useT } from "@openreel/i18n/react";
 
 export function AISettingsPanel() {
   const t = useT();
-  const dryRunId = useId(), autoConfirmId = useId();
+  const dryRunId = useId(), reviewId = useId(), autoConfirmId = useId();
   const status = useChatStore((state) => state.status);
   const busy = status === "running" || status === "awaiting_confirm";
   const autoConfirm = useSettingsStore((state) => state.agentAutoConfirm);
   const setAutoConfirm = useSettingsStore((state) => state.setAgentAutoConfirm);
   const dryRun = useSettingsStore((state) => state.agentDryRun);
   const setDryRun = useSettingsStore((state) => state.setAgentDryRun);
+  const review = useSettingsStore((state) => state.agentReviewEdits);
+  const setReview = useSettingsStore((state) => state.setAgentReviewEdits);
   const closeSettings = useSettingsStore((state) => state.closeSettings);
 
   return (
@@ -28,6 +30,10 @@ export function AISettingsPanel() {
         <div className="flex items-center justify-between gap-3">
           <div><Label htmlFor={dryRunId} className="text-xs">{t("Preview edits only")}</Label><p id={`${dryRunId}-description`} className="mt-1 text-[11px] leading-4 text-fg-2">{t("Plan changes without applying them to the timeline.")}</p></div>
           <Switch id={dryRunId} aria-describedby={`${dryRunId}-description`} checked={dryRun} disabled={busy} onCheckedChange={value => { if (!["running", "awaiting_confirm"].includes(useChatStore.getState().status)) setDryRun(value); }} />
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <div><Label htmlFor={reviewId} className="text-xs">{t("Review edits before applying")}</Label><p id={`${reviewId}-description`} className="mt-1 text-[11px] leading-4 text-fg-2">{t("See every edit together, then apply or discard.")}</p></div>
+          <Switch id={reviewId} aria-describedby={`${reviewId}-description`} checked={review} disabled={busy || dryRun} onCheckedChange={value => { if (!["running", "awaiting_confirm"].includes(useChatStore.getState().status)) setReview(value); }} />
         </div>
         <div className="flex items-center justify-between gap-3">
           <div><Label htmlFor={autoConfirmId} className="text-xs">{t("Auto-approve edits")}</Label><p id={`${autoConfirmId}-description`} className="mt-1 text-[11px] leading-4 text-fg-2">{t("Run actions such as deleting clips without asking for confirmation.")}</p></div>

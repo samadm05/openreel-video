@@ -5,5 +5,5 @@
 export { runTurn } from "@openreel/agent";
 export { runExclusive } from "./host-lock";
 export { makeDirectBYOKClient, validateAIEndpoint } from "./direct-llm-transport";
-export { EditingSession } from "./editing-session";
-export { editingToolDefs, editingToolReadOnly, executeEditingTool, EDITING_SYSTEM } from "./editing-tools";
+export { EditingSession, type EditProposal } from "./editing-session";
+export { editingToolDefs, editingToolConfirmation, editingToolReadOnly, executeEditingTool, EDITING_SYSTEM } from "./editing-tools";

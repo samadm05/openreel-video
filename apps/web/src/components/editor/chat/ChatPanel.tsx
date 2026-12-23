@@ -33,6 +33,7 @@ import { ChatComposer } from "./ChatComposer";
 import { useAIUndoAvailability } from "./useAIUndoAvailability";
 import { observeAIHistory } from "../../../services/agent/observe-ai-history";
 import { InlineConfirmCard } from "./InlineConfirmCard";
+import { EditProposalCard } from "./EditProposalCard";
 import { ChatErrorCard } from "./ChatErrorCard";
 import { ChatHistoryPanel } from "./ChatHistoryPanel";
 import { EditSharingPanel } from "./EditSharingPanel";
@@ -126,6 +127,7 @@ export function ChatPanel({ onClose }: { onClose?: () => void }): JSX.Element {
   const status = useChatStore((s) => s.status);
   const error = useChatStore((s) => s.error);
   const pendingConfirm = useChatStore((s) => s.pendingConfirm);
+  const pendingProposal = useChatStore((s) => s.pendingProposal);
   const canUndoTurn = useAIUndoAvailability();
   const usage = useChatStore((s) => s.usage);
   const undoLastTurn = useChatStore((s) => s.undoLastTurn);
@@ -159,7 +161,7 @@ export function ChatPanel({ onClose }: { onClose?: () => void }): JSX.Element {
   useEffect(() => {
     const el = scrollRef.current?.querySelector<HTMLDivElement>("[data-radix-scroll-area-viewport]");
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, pendingConfirm, error, phone]);
+  }, [messages, pendingConfirm, pendingProposal, error, phone]);
 
   useEffect(() => {
     setProjectContext(projectId);
@@ -229,7 +231,8 @@ export function ChatPanel({ onClose }: { onClose?: () => void }): JSX.Element {
     )}
     {keepGoing && <ShadcnButton type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void useChatStore.getState().send("Continue where you left off.")}
       className="mt-2 h-7 rounded-[7px] border border-border bg-bg-2 px-2.5 text-[12px] font-semibold text-fg-2 hover:bg-bg-3 hover:text-fg">{t("Keep going")}</ShadcnButton>}
-    {pendingConfirm && <InlineConfirmCard call={pendingConfirm.call}/>}
+    {pendingConfirm && <InlineConfirmCard call={pendingConfirm.call} reason={pendingConfirm.reason}/>}
+    {pendingProposal && <EditProposalCard proposal={pendingProposal.proposal}/>}
     {error && <ChatErrorCard error={error} onDismiss={clearError} onOpenSettings={openSettings} onNewChat={() => { newChat(); setDraft(""); setHistoryOpen(false); }}/>}
   </>;
   const auxiliary = <>
@@ -239,7 +242,7 @@ export function ChatPanel({ onClose }: { onClose?: () => void }): JSX.Element {
   const configured = isConnectionReady(connection);
   const providerName = aiProviderLabel(connection.provider, connection.baseUrl);
   if (phone) return <Suspense fallback={null}><MobileAISheet open={open && !connectionOpen} onOpenChange={next => { if (!next) { if (onClose) onClose(); else useUIStore.getState().setPanelVisible("agentChat", false); } }}
-    draft={draft} onDraftChange={setDraft} activity={messages} error={error} pendingConfirm={pendingConfirm}
+    draft={draft} onDraftChange={setDraft} activity={messages} error={error} pendingConfirm={pendingConfirm ?? pendingProposal}
     provider={<DropdownMenu><DropdownMenuTrigger asChild><ShadcnButton variant="ghost" className="mobile-ai-provider" aria-label={t("AI connection and conversation actions")}>
       <span className={configured ? "is-configured" : ""} aria-hidden/><span>{configured ? `${providerName} · ${aiModelLabel(connection.provider, connection.model)}` : t("Connect a model")}</span>
     </ShadcnButton></DropdownMenuTrigger>{actionMenu}</DropdownMenu>}

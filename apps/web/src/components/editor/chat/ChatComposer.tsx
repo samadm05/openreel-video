@@ -6,6 +6,7 @@ import { useChatStore } from "../../../stores/chat-store";
 import { useAIConnectionStore } from "../../../stores/ai-connection-store";
 import { isConnectionReady } from "./ai-connection-labels";
 import { useT } from "@openreel/i18n/react";
+import { ApprovalModeMenu } from "./ApprovalModeMenu";
 
 export function ChatComposer({ text, onTextChange: setText }: { text: string; onTextChange: Dispatch<SetStateAction<string>> }): JSX.Element {
   const t = useT();
@@ -66,8 +67,7 @@ export function ChatComposer({ text, onTextChange: setText }: { text: string; on
         />
         <div className="workspace-chat-input-footer">
           <div className="workspace-chat-context">
-            <span>{t("@Timeline 1")}</span>
-            <span>{t("Project context")}</span>
+            <ApprovalModeMenu disabled={busy}/>
           </div>
           {busy ? (
             <Button
