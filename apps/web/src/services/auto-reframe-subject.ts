@@ -42,13 +42,14 @@ export interface SubjectReframeOutput {
   heuristicFrames: number;
 }
 
-async function loadPersonDetector(clipId: string): Promise<SubjectDetector | null> {
+/** The on-device person detector, or null when its model cannot be loaded. */
+export async function loadPersonDetector(streamId: string): Promise<SubjectDetector | null> {
   try {
     const engine = getPersonSegmentationEngine();
     if (!engine.isInitialized()) await engine.initialize();
-    return createPersonSubjectDetector(engine, `auto-reframe-${clipId}`);
+    return createPersonSubjectDetector(engine, streamId);
   } catch (error) {
-    console.warn("[AutoReframe] Person segmentation unavailable, using heuristic:", error);
+    console.warn("[AutoReframe] Person segmentation unavailable:", error);
     return null;
   }
 }
@@ -69,7 +70,7 @@ export async function computeSubjectReframe(
     input.primaryDetector !== undefined
       ? input.primaryDetector
       : input.follow
-        ? await loadPersonDetector(clip.id)
+        ? await loadPersonDetector(`auto-reframe-${clip.id}`)
         : null;
 
   const reframeEngine = getAutoReframeEngine();

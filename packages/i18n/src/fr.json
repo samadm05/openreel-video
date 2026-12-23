@@ -7358,5 +7358,8 @@
   "Feed post": "Publication dans le fil",
   "Square post": "Publication carrée",
   "Same as this project": "Comme ce projet",
-  "Same": "Identique"
+  "Same": "Identique",
+  "Keep people in frame": "Garder les personnes dans le cadre",
+  "When the shape crops the picture. Runs on this device. The first time it downloads a person detector.": "Quand le format rogne l’image. Fonctionne sur cet appareil. La première fois, un détecteur de personnes est téléchargé.",
+  "Framed around people in {count} shots.": "Plans cadrés sur des personnes : {count}."
 }

@@ -7,6 +7,7 @@ import { DEFAULT_LIVE_DUCKING } from "../audio/live-ducking";
 import { activateSequence, createSequence, ensureSequences, listSequences, renameSequence, syncActiveSequence } from "../timeline/sequences";
 import { buildCaptions, wordsInClip } from "./caption-build";
 import type { FirstCutPlan, FirstCutTitle } from "./first-cut";
+import { frameClip, framingKey, type CutFraming } from "./framing";
 
 export interface FirstCutLook {
   /** Colour of the call-to-action button and highlighted caption words. */
@@ -28,6 +29,8 @@ export interface FirstCutBuildOptions {
   /** A brand logo shown in a corner for the whole cut. */
   readonly logo?: { readonly mediaId: string } | null;
   readonly fitMode?: "cover" | "contain";
+  /** Where to crop each range, from `planFraming`. Ranges without an entry are centred. */
+  readonly framing?: CutFraming;
   /** Test seam. */
   readonly id?: (kind: string) => string;
 }
@@ -159,12 +162,13 @@ export function buildFirstCut(source: Project, plan: FirstCutPlan, options: Firs
       inPoint = Math.max(0, length - duration);
       duration = Math.min(duration, length - inPoint);
     }
-    return {
+    const clip: Clip = {
       id: id("clip"), mediaId: segment.mediaId, trackId, startTime, duration, inPoint, outPoint: inPoint + duration, effects: [], audioEffects: [],
       transform: transformFor(fitMode), volume: segment.keepAudio ? 1 : 0, keyframes: [],
       ...(plan.approach === "talking" && segment.keepAudio ? { audioType: "dialogue" as const } : {}),
       metadata: { firstCut: { role: segment.role, reason: segment.reason } },
     };
+    return fitMode === "cover" ? frameClip(clip, options.framing?.get(framingKey(segment)), settings) : clip;
   };
   const build = (layer: "main" | "overlay", trackId: string) =>
     plan.segments.filter((s) => s.layer === layer).map((s) => clipFor(s, trackId)).filter((c): c is Clip => c !== null);

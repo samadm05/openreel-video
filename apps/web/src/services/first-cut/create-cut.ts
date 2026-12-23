@@ -1,16 +1,17 @@
 import type { MediaItem, Project } from "@openreel/core";
-import type { FootageEntry } from "@openreel/core/intelligence";
+import type { CutFraming, FootageEntry } from "@openreel/core/intelligence";
 import { useProjectStore } from "../../stores/project-store";
 import { useSourceMonitorStore } from "../../stores/source-monitor-store";
 import { useTimelineStore } from "../../stores/timeline-store";
 import { EditingSession } from "../agent/editing-session";
-import { makeFirstCuts, makeShorts, prepareFootage, type FirstCutRequest, type MadeCut, type MadeShort, type PrepareOptions, type ShortsRequest } from "./first-cut-service";
+import { makeFirstCuts, makeShorts, prepareFootage, type CutFinish, type FirstCutRequest, type MadeCut, type MadeShort, type PrepareOptions, type ShortsRequest } from "./first-cut-service";
+import { framePeople } from "./people-framing";
 
 /**
  * The Create panel's commands. Looking at footage can take minutes, so that happens first and touches nothing; the cut
  * is then planned and applied in one go against the project as it is at that moment, as one undo step.
  */
-export interface CreateResult<T extends MadeCut = MadeCut> { readonly projectId: string; readonly cuts: readonly T[]; readonly problems: readonly string[] }
+export interface CreateResult<T extends MadeCut = MadeCut> { readonly projectId: string; readonly cuts: readonly T[]; readonly problems: readonly string[]; /** Shots cropped around a person. */ readonly framedShots: number }
 export interface CreateOptions extends PrepareOptions { /** Media that is not footage, such as the brand logo. */ readonly exclude?: readonly string[] }
 
 const openProjectId = () => useProjectStore.getState().project.id;
@@ -20,8 +21,8 @@ export const footageOf = (project: Pick<Project, "mediaLibrary">, exclude: reado
   project.mediaLibrary.items.filter((item) => (item.type === "video" || item.type === "image") && !item.isPlaceholder && !exclude.includes(item.id));
 
 async function run<T extends MadeCut>(
-  request: { mediaIds?: readonly string[]; musicMediaId?: string }, label: string, options: CreateOptions,
-  make: (project: Project, entries: FootageEntry[], beats?: readonly number[]) => { project: Project; cuts: readonly T[] },
+  request: CutFinish & { mediaIds?: readonly string[] }, label: string, options: CreateOptions,
+  make: (project: Project, entries: FootageEntry[], beats?: readonly number[], framing?: CutFraming) => { project: Project; cuts: readonly T[] },
 ): Promise<CreateResult<T>> {
   const projectId = openProjectId();
   const project = useProjectStore.getState().getFullProject();
@@ -35,16 +36,25 @@ async function run<T extends MadeCut>(
     const found = await analyzeBeats(music).catch(() => null);
     if (found && found.confidence >= 0.3) beats = found.beats;
   }
-  options.signal?.throwIfAborted();
-  if (openProjectId() !== projectId) throw new Error("Another project was opened, so the cut was not made.");
+  const checkStillOpen = () => {
+    options.signal?.throwIfAborted();
+    if (openProjectId() !== projectId) throw new Error("Another project was opened, so the cut was not made.");
+  };
+  checkStillOpen();
+  const attempt = (current: Project, framing?: CutFraming) => {
+    // What went wrong with the footage is usually the reason a cut could not be made from it.
+    try { return make(current, entries, beats, framing); } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      throw new Error([error.message, ...problems, ...(silent.length ? [`No sound to transcribe in ${silent.slice(0, 5).join(", ")}${silent.length > 5 ? ` and ${silent.length - 5} more` : ""}.`] : [])].join(" "));
+    }
+  };
+  // The first pass only tells which moments are used; the second builds them with the crops found for them.
+  const draft = attempt(useProjectStore.getState().getFullProject());
+  const people = await framePeople(project, request, draft.cuts, options);
+  checkStillOpen();
   const session = new EditingSession(options.signal);
   const transaction = session.beginTransaction();
-  let result: ReturnType<typeof make>;
-  // What went wrong with the footage is usually the reason a cut could not be made from it.
-  try { result = make(session.getProject(), entries, beats); } catch (error) {
-    if (!(error instanceof Error)) throw error;
-    throw new Error([error.message, ...problems, ...(silent.length ? [`No sound to transcribe in ${silent.slice(0, 5).join(", ")}${silent.length > 5 ? ` and ${silent.length - 5} more` : ""}.`] : [])].join(" "));
-  }
+  const result = attempt(session.getProject(), people.framing);
   session.replaceDraft(result.project, { rich: true });
   await session.commitTransaction(transaction, label);
   // Show the cut from its start, not the raw clip that was open in the Source monitor.
@@ -52,11 +62,11 @@ async function run<T extends MadeCut>(
   const timeline = useTimelineStore.getState();
   timeline.clearLoopRange();
   timeline.seekTo(0);
-  return { projectId, cuts: result.cuts, problems };
+  return { projectId, cuts: result.cuts, problems: people.problem ? [...problems, people.problem] : problems, framedShots: people.framed };
 }
 
 export const createFirstCuts = (request: FirstCutRequest, options: CreateOptions = {}): Promise<CreateResult> =>
-  run(request, request.variants > 1 ? "First cuts" : "First cut", options, (project, entries, beats) => makeFirstCuts(project, entries, request, beats));
+  run(request, request.variants > 1 ? "First cuts" : "First cut", options, (project, entries, beats, framing) => makeFirstCuts(project, entries, request, beats, framing));
 
 export const createShorts = (request: ShortsRequest, options: CreateOptions = {}): Promise<CreateResult<MadeShort>> =>
-  run(request, "Shorts", options, (project, entries) => { const made = makeShorts(project, entries, request); return { project: made.project, cuts: made.shorts }; });
+  run(request, "Shorts", options, (project, entries, _beats, framing) => { const made = makeShorts(project, entries, request, framing); return { project: made.project, cuts: made.shorts }; });

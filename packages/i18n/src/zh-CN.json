@@ -7358,5 +7358,8 @@
   "Feed post": "信息流帖子",
   "Square post": "方形帖子",
   "Same as this project": "与此项目相同",
-  "Same": "相同"
+  "Same": "相同",
+  "Keep people in frame": "让人物保持在画面内",
+  "When the shape crops the picture. Runs on this device. The first time it downloads a person detector.": "当画面比例会裁切图像时使用。在本设备上运行，首次使用会下载人物检测模型。",
+  "Framed around people in {count} shots.": "已围绕人物构图的镜头：{count} 个。"
 }

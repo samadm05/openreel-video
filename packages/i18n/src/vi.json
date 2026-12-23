@@ -7358,5 +7358,8 @@
   "Feed post": "Bài đăng trên bảng tin",
   "Square post": "Bài đăng vuông",
   "Same as this project": "Giống dự án này",
-  "Same": "Giống"
+  "Same": "Giống",
+  "Keep people in frame": "Giữ người trong khung hình",
+  "When the shape crops the picture. Runs on this device. The first time it downloads a person detector.": "Khi tỷ lệ khung cắt bớt hình. Chạy trên thiết bị này. Lần đầu sẽ tải về một bộ nhận diện người.",
+  "Framed around people in {count} shots.": "Số cảnh được căn theo người: {count}."
 }

@@ -32,7 +32,7 @@ export function FirstCutForm({ onAddMedia }: { onAddMedia: () => void }): JSX.El
     const hooks = draft.hooks.split("\n").map((line) => line.trim()).filter(Boolean).slice(0, 6);
     return createFirstCuts({
       name: t("First cut"), goal: draft.goal.trim(), targetDuration: Math.min(3600, Math.max(3, draft.seconds || 30)), pacing: draft.pacing, approach: draft.approach, variants: draft.variants,
-      mediaIds: chosen.map((item) => item.id), aspect: aspectOf(draft.shape),
+      mediaIds: chosen.map((item) => item.id), aspect: aspectOf(draft.shape), followPeople: draft.followPeople,
       captions: draft.captions ? { ...DEFAULT_CUT_CAPTIONS, ...(withBrand && brand.captionStyle ? { animationStyle: brand.captionStyle } : {}) } : null,
       ...(hooks.length ? { hookTexts: hooks } : {}), ...(cta.trim() ? { ctaText: cta.trim() } : {}),
       ...(draft.musicMediaId && music.some((m) => m.id === draft.musicMediaId) ? { musicMediaId: draft.musicMediaId } : {}),
@@ -76,6 +76,7 @@ export function FirstCutForm({ onAddMedia }: { onAddMedia: () => void }): JSX.El
       <Option label={t("Captions")} hint={t("Word by word, from what is said.")} checked={draft.captions} disabled={busy} onChange={(captions) => edit({ captions })} />
       {untranscribed.length > 0 && <Option label={t("Listen for speech")} checked={draft.transcribe} disabled={busy} onChange={(transcribe) => edit({ transcribe })}
         hint={t("Needed for captions and for cutting to what is said. Runs on this device. The first time it downloads a speech model, and long clips take a while.")} />}
+      <Option label={t("Keep people in frame")} hint={t("When the shape crops the picture. Runs on this device. The first time it downloads a person detector.")} checked={draft.followPeople} disabled={busy} onChange={(followPeople) => edit({ followPeople })} />
       {brands.configured && <Option label={brand.name ? t("Use the {name} brand", { name: brand.name }) : t("Use your brand")} hint={t("Colors, font, caption style and logo.")} checked={draft.useBrand} disabled={busy} onChange={(useBrand) => edit({ useBrand })} />}
       {job?.kind === "cut" ? <JobProgress job={job} onCancel={cancel} /> : (
         <Button type="submit" disabled={busy || !chosen.length} className="workspace-ai-primary w-full">{draft.variants > 1 ? t("Make {count} versions", { count: draft.variants }) : t("Make first cut")}</Button>

@@ -1,3 +1,6 @@
+import { createServer } from "node:http";
+import { existsSync, readFileSync } from "node:fs";
+import type { AddressInfo } from "node:net";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -109,6 +112,41 @@ export async function serveLocalFfmpegCore(page: Page): Promise<void> {
     const file = basename(new URL(route.request().url()).pathname);
     return route.fulfill({ path: join(dirname(fileURLToPath(import.meta.url)), "../../../node_modules/@ffmpeg/core/dist/esm", file), headers: { "access-control-allow-origin": "*", "cross-origin-resource-policy": "cross-origin" } });
   });
+}
+
+/**
+ * With OPENREEL_E2E_PERSON_MODEL=<directory with the two selfie .tflite files>, answer the person detector's downloads
+ * from there and from the same npm package in node_modules, for a machine whose browser cannot reach the CDNs. The
+ * detector loads them inside a worker, where Playwright cannot intercept, so the worker's requests are pointed at a
+ * local server instead. Returns a function that stops the server.
+ */
+export async function serveLocalPersonModel(page: Page): Promise<() => void> {
+  const models = process.env.OPENREEL_E2E_PERSON_MODEL;
+  if (!models) return () => undefined;
+  const library = join(dirname(fileURLToPath(import.meta.url)), "../node_modules/@mediapipe/tasks-vision");
+  const server = createServer((request, response) => {
+    const file = basename(request.url ?? "");
+    const path = [join(models, file), join(library, "wasm", file), join(library, file)].find((candidate) => file && existsSync(candidate));
+    const type = file.endsWith(".wasm") ? "application/wasm" : /js$/.test(file) ? "text/javascript" : "application/octet-stream";
+    response.writeHead(path ? 200 : 404, { "content-type": type, "access-control-allow-origin": "*", "cross-origin-resource-policy": "cross-origin" });
+    response.end(path ? readFileSync(path) : "");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  await page.addInitScript((base) => {
+    const Original = window.Worker;
+    window.Worker = class extends Original {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        const address = new URL(url, location.href).href;
+        if (options?.type === "module" || !address.includes("person-segmentation-worker")) { super(url, options); return; }
+        const local = `const local = (u) => { const s = new URL(String(u && u.url || u), ${JSON.stringify(address)}).href; return /unpkg\\.com|jsdelivr\\.net|mediapipe-models/.test(s) ? ${JSON.stringify(base)} + s.split("/").pop() : typeof u === "string" ? s : u; };
+          const load = self.importScripts.bind(self), get = self.fetch.bind(self);
+          self.importScripts = (...urls) => load(...urls.map(local)); self.fetch = (u, o) => get(local(u), o); load(${JSON.stringify(address)});`;
+        super(URL.createObjectURL(new Blob([local], { type: "text/javascript" })), options);
+      }
+    };
+  }, `http://127.0.0.1:${port}/`);
+  return () => void server.close();
 }
 
 export async function openEditor(page: Page, fixturePath = FIXTURE_PATH): Promise<void> {

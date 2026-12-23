@@ -7358,5 +7358,8 @@
   "Feed post": "Feed post",
   "Square post": "Square post",
   "Same as this project": "Same as this project",
-  "Same": "Same"
+  "Same": "Same",
+  "Keep people in frame": "Keep people in frame",
+  "When the shape crops the picture. Runs on this device. The first time it downloads a person detector.": "When the shape crops the picture. Runs on this device. The first time it downloads a person detector.",
+  "Framed around people in {count} shots.": "Framed around people in {count} shots."
 }

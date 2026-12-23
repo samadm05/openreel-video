@@ -7358,5 +7358,8 @@
   "Feed post": "Akış gönderisi",
   "Square post": "Kare gönderi",
   "Same as this project": "Bu projeyle aynı",
-  "Same": "Aynı"
+  "Same": "Aynı",
+  "Keep people in frame": "Kişileri kadrajda tut",
+  "When the shape crops the picture. Runs on this device. The first time it downloads a person detector.": "Biçim görüntüyü kırptığında. Bu cihazda çalışır. İlk seferinde bir kişi algılayıcı indirir.",
+  "Framed around people in {count} shots.": "Kişilere göre kadrajlanan çekim: {count}."
 }

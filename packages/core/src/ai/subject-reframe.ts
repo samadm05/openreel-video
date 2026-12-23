@@ -171,7 +171,7 @@ export function pickDominantSubject(boxes: readonly SubjectBox[]): SubjectBox | 
 }
 
 /** Point of interest for a subject: horizontal centre, upper body vertically. */
-function focusOf(subject: SubjectBox): { x: number; y: number } {
+export function subjectFocus(subject: SubjectBox): { x: number; y: number } {
   return {
     x: subject.cx,
     y: subject.cy - subject.height * 0.5 + subject.height * 0.4,
@@ -269,7 +269,7 @@ export function smoothSubjectPath(
 
   const targets = samples.map((s) => {
     if (!follow || !s.subject) return null;
-    const f = focusOf(s.subject);
+    const f = subjectFocus(s.subject);
     return { x: f.x * (1 - bias) + 0.5 * bias, y: f.y * (1 - bias) + 0.5 * bias };
   });
 

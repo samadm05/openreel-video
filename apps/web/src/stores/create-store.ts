@@ -8,15 +8,15 @@ import type { MadeCut, MadeShort } from "../services/first-cut/first-cut-service
  */
 export type CreateKind = "cut" | "shorts";
 export interface CreateJob { readonly kind: CreateKind; readonly projectId: string; readonly progress: number; readonly message: string; readonly controller: AbortController }
-export interface CreateOutcome { readonly kind: CreateKind; readonly projectId: string; readonly cuts: readonly (MadeCut & Partial<MadeShort>)[]; readonly problems: readonly string[] }
+export interface CreateOutcome { readonly kind: CreateKind; readonly projectId: string; readonly cuts: readonly (MadeCut & Partial<MadeShort>)[]; readonly problems: readonly string[]; readonly framedShots: number }
 
 export interface CutDraft {
   goal: string; shape: string; seconds: number; pacing: "calm" | "balanced" | "fast"; approach: "auto" | "talking" | "montage"; hooks: string; cta: string | null; variants: number;
-  captions: boolean; transcribe: boolean; musicMediaId: string | null; useBrand: boolean; leftOut: readonly string[];
+  captions: boolean; transcribe: boolean; musicMediaId: string | null; useBrand: boolean; followPeople: boolean; leftOut: readonly string[];
 }
-export interface ShortsDraft { goal: string; shape: string; count: number; min: number; max: number; captions: boolean; useBrand: boolean; leftOut: readonly string[] }
-export const CUT_DRAFT: CutDraft = { goal: "", shape: "vertical", seconds: 30, pacing: "balanced", approach: "auto", hooks: "", cta: null, variants: 1, captions: true, transcribe: true, musicMediaId: null, useBrand: true, leftOut: [] };
-export const SHORTS_DRAFT: ShortsDraft = { goal: "", shape: "vertical", count: 3, min: 20, max: 60, captions: true, useBrand: true, leftOut: [] };
+export interface ShortsDraft { goal: string; shape: string; count: number; min: number; max: number; captions: boolean; useBrand: boolean; followPeople: boolean; leftOut: readonly string[] }
+export const CUT_DRAFT: CutDraft = { goal: "", shape: "vertical", seconds: 30, pacing: "balanced", approach: "auto", hooks: "", cta: null, variants: 1, captions: true, transcribe: true, musicMediaId: null, useBrand: true, followPeople: true, leftOut: [] };
+export const SHORTS_DRAFT: ShortsDraft = { goal: "", shape: "vertical", count: 3, min: 20, max: 60, captions: true, useBrand: true, followPeople: true, leftOut: [] };
 
 interface CreateState {
   /** What is typed into the panel, for the project it was typed in. */
@@ -47,7 +47,7 @@ export const useCreateStore = create<CreateState>()((set, get) => ({
     set({ job: { kind, projectId, progress: 0, message: "Starting", controller }, outcome: null, error: null });
     try {
       const result = await work({ signal: controller.signal, onProgress: (progress, message) => { const job = get().job; if (job && mine()) set({ job: { ...job, progress, message } }); } });
-      const outcome: CreateOutcome = { kind, projectId: result.projectId, cuts: result.cuts, problems: result.problems };
+      const outcome: CreateOutcome = { kind, projectId: result.projectId, cuts: result.cuts, problems: result.problems, framedShots: result.framedShots };
       if (mine()) set({ outcome });
       return outcome;
     } catch (error) {

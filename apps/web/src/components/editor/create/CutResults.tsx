@@ -54,6 +54,7 @@ export function CutResults({ kind }: { kind: CreateKind }): JSX.Element | null {
           </article>
         );
       })}
+      {outcome.framedShots > 0 && <p className="text-[11px] leading-4 text-fg-2">{t("Framed around people in {count} shots.", { count: outcome.framedShots })}</p>}
       {notices.length > 0 && <ul role="status" className="list-disc space-y-1 pl-4 text-[11px] leading-4 text-fg-2">{notices.map((notice) => <li key={notice}>{notice}</li>)}</ul>}
       <p className="text-[11px] leading-4 text-fg-muted">{t("Everything here is ordinary clips, text and captions. Change anything by hand, or undo to remove it.")}</p>
     </section>

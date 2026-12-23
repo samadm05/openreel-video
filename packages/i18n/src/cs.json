@@ -7358,5 +7358,8 @@
   "Feed post": "Příspěvek ve feedu",
   "Square post": "Čtvercový příspěvek",
   "Same as this project": "Stejné jako tento projekt",
-  "Same": "Stejné"
+  "Same": "Stejné",
+  "Keep people in frame": "Držet lidi v záběru",
+  "When the shape crops the picture. Runs on this device. The first time it downloads a person detector.": "Když formát obraz ořízne. Běží na tomto zařízení. Poprvé stáhne detektor osob.",
+  "Framed around people in {count} shots.": "Záběry vycentrované na lidi: {count}."
 }
