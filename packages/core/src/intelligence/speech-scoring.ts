@@ -16,7 +16,7 @@ export interface SpeechSegment {
   readonly relevance: number;
   readonly hook: number;
   readonly value: number;
-  /** A later sentence says nearly the same thing, so this one is probably an abandoned take. */
+  /** Said again nearly word for word later, or a remark about the recording itself ("let me say that again"). */
   readonly retake: boolean;
   readonly reasons: readonly string[];
 }
@@ -26,6 +26,8 @@ const NUMBER = /\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|hundred
 const ADDRESS = /\b(?:you|your|you're|you'll|yourself)\b/i;
 /** Openers that lean on an earlier sentence, so the line does not stand alone. */
 const DEPENDENT = /^(?:and|but|so|because|also|then|or|which|that's|it's|it|this|these|those|they|he|she|anyway|plus|well)\b/i;
+/** Talk to the camera operator, not to the viewer. The whole sentence has to be such a remark. English only. */
+const RECORDING_REMARK = /^(?:(?:um|uh|so|and|sorry|ok|okay|wait|no|oops|actually|alright|right|hang on|hold on|cut)[\s,.!]+)*(?:(?:sorry|cut|oops|hang on|hold on|wait)|(?:please )?(?:let me|let's|lets|can i|can we|could we|i'll|i will|i'm going to|we'll|i need to|i want to)\s+(?:just\s+)?(?:say|try|do|start|take|go|run)\s+(?:(?:that|this|it|one|the line)\s+)?(?:again|over|from the top|one more time|once more|another take)(?: from the top)?|(?:from the top|one more time|once more|start(?:ing)? over|(?:and )?take (?:one|two|three|four|five|\d+))|(?:are we|is it|is this|is that)\s+(?:rolling|recording|on))[\s.!?…]*$/i;
 const HESITATIONS = ["um", "umm", "uh", "uhh", "uhm", "er", "erm", "hmm"];
 
 const similarity = (a: readonly string[], b: readonly string[]): number => {
@@ -75,7 +77,7 @@ export function scoreSpeech(mediaId: string, transcript: Transcript, options: Sp
     const hook = clamp01(0.3 * +question + 0.25 * +number + 0.25 * +address + 0.2 * +short + 0.25 * relevance - 0.3 * +dependent);
     const pace = spoken > 0 ? words.length / spoken : 0;
     const complete = /[.!?…]["')\]”’]*$/.test(text);
-    const retake = drafts.slice(index + 1, index + 5).some((later) => similarity(terms, later.terms) >= 0.8);
+    const retake = RECORDING_REMARK.test(text.trim().replace(/[’‘]/g, "'")) || drafts.slice(index + 1, index + 5).some((later) => similarity(terms, later.terms) >= 0.8);
     const value = clamp01(
       0.3 + 0.35 * relevance + 0.2 * hook + 0.1 * clamp01((pace - 1) / 2) + 0.1 * +complete -
       (words.length < 3 ? 0.3 : 0) - (retake ? 0.5 : 0));

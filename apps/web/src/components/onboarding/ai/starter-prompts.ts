@@ -1,11 +1,10 @@
 /**
  * Starter prompts for the AI path and the chat panel's empty state.
  *
- * Every chip must be something the chat's tool catalog can really do (services/agent/editing-tools.ts):
- * clips (add, trim, split, move), text overlays, transitions, volume and fades, supplied subtitles.
- * NOT offered, because the chat catalog has no tool for them: captions from speech, silence removal,
- * scene detection, beat sync, reframing, "make a Short". `uses` names the tools each prompt relies
- * on, and a unit test checks they all exist, so the chips cannot drift away from the catalog.
+ * Every chip must be something the chat's tool catalog can really do (services/agent/editing-tools.ts).
+ * NOT offered, because the chat catalog has no tool for them: generated pictures, video or voices,
+ * translation and dubbing, background removal, stabilization, motion tracking. `uses` names the tools
+ * each prompt relies on, and a unit test checks they all exist, so the chips cannot drift away from the catalog.
  */
 export interface StarterPrompt {
   readonly id: string;
@@ -34,6 +33,16 @@ export const ONBOARDING_STARTER_PROMPTS: readonly StarterPrompt[] = [
 
 /** Chips in the chat panel's empty state: the onboarding ones plus a read-only "what is here" prompt. */
 export const CHAT_STARTER_PROMPTS: readonly StarterPrompt[] = [
+  {
+    id: "vertical-ad",
+    text: "Make a 30-second vertical ad with a strong hook, captions and a call to action",
+    uses: ["analyze_footage", "transcribe_media", "create_first_cut", "build_sequence"],
+  },
+  {
+    id: "captions-pauses",
+    text: "Cut the pauses and add word-by-word captions",
+    uses: ["transcribe_media", "remove_silence", "add_captions", "set_caption_animation"],
+  },
   ...ONBOARDING_STARTER_PROMPTS,
   {
     id: "list-timeline",
@@ -44,12 +53,12 @@ export const CHAT_STARTER_PROMPTS: readonly StarterPrompt[] = [
 
 /** Words that promise something the chat catalog cannot do. Used by the unit test. */
 export const UNSUPPORTED_PROMISES: readonly RegExp[] = [
-  /\bcaption/i,
-  /\bsilence/i,
-  /\bscene/i,
-  /\bbeat\b/i,
-  /\breframe/i,
-  /\bshort\b/i,
-  /\btranscri/i,
-  /\bauto[- ]?cut/i,
+  /\bgenerate\b/i,
+  /\bvoice[- ]?over/i,
+  /\btranslat/i,
+  /\bdub/i,
+  /\bstabili[sz]/i,
+  /\bbackground\b/i,
+  /\btrack(?:ing)? (?:a|the)\b/i,
+  /\bviral/i,
 ];

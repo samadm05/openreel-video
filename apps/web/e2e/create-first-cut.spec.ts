@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_FFMPEG, E2E_FFPROBE } from "./env";
-import { importInput, serveLocalFfmpegCore, settle } from "./helpers";
+import { importInput, seek, serveLocalFfmpegCore, settle, snapStable } from "./helpers";
 
 /**
  * From raw footage to ads, through the Create panel. The footage is synthetic: a "talking" clip (tone bursts where
@@ -63,25 +63,81 @@ const state = (page: Page) => page.evaluate(() => {
   return { active: describe(active), sequences: all as ReturnType<typeof describe>[], media: project.mediaLibrary.items.map((m: any) => ({ id: m.id, name: m.name, size: m.metadata.fileSize })) };
 });
 
-test("raw footage becomes three branded 30-second vertical ads that stay editable, undo and export", async ({ page }, testInfo) => {
-  // Software rendering takes many minutes for a 30-second 1080×1920 export, so that part is opt-in: OPENREEL_E2E_EXPORT_AD=1.
-  test.setTimeout(process.env.OPENREEL_E2E_EXPORT_AD === "1" ? 1_800_000 : 240_000);
+/** Open an empty project holding these files, with the talk's transcript imported. */
+async function openWithFootage(page: Page, files: string[]) {
+  await page.getByRole("button", { name: "Media", exact: true }).click();
+  await importInput(page).setInputFiles(files);
+  await page.getByLabel(`Select media ${files.at(-1)!.split("/").at(-1)}`).waitFor({ timeout: 90_000 });
+  await page.getByLabel("Select media owner-talk.mp4").dblclick();
+  await page.getByTestId("source-transcript-toggle").click();
+  await page.getByTestId("source-transcript-import-input").setInputFiles({ name: "talk.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ language: "en", segments: TALK.segments })) });
+  await expect(page.locator("[data-word-index]").first()).toBeVisible();
+}
+async function newProject(page: Page) {
   await serveLocalFfmpegCore(page);
   await page.addInitScript(() => { localStorage.setItem("openreel-onboarding-complete", "true"); localStorage.setItem("openreel-mograph-tour-complete", "true"); });
   await page.goto("/");
   await page.getByRole("button", { name: /Horizontal/ }).click();
   await page.locator('canvas[aria-label^="Program frame"]').waitFor({ timeout: 60_000 });
+}
+
+/** The picture as 54×96 RGB, so preview and export can be compared without caring about encoder noise. */
+const previewThumb = async (page: Page, time: number): Promise<number[]> => {
+  await seek(page, time);
+  await snapStable(page, "thumb");
+  return page.evaluate(() => {
+    const small = document.createElement("canvas");
+    small.width = 54; small.height = 96;
+    const g = small.getContext("2d", { willReadFrequently: true })!;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(document.querySelector('canvas[aria-label^="Program frame"]') as HTMLCanvasElement, 0, 0, 54, 96);
+    return Array.from(g.getImageData(0, 0, 54, 96).data).filter((_, i) => i % 4 !== 3);
+  });
+};
+const exportThumb = (file: string, time: number): number[] =>
+  Array.from(execFileSync(E2E_FFMPEG, ["-v", "error", "-ss", String(time), "-i", file, "-frames:v", "1", "-vf", "scale=54:96:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]));
+const difference = (a: number[], b: number[]) => a.reduce((sum, value, i) => sum + Math.abs(value - b[i]), 0) / a.length;
+
+test("one long recording becomes separate captioned shorts, and the recording stays as it was", async ({ page }) => {
+  test.setTimeout(180_000);
+  await newProject(page);
+  await openWithFootage(page, [FILES.talk]);
+  const media = (await state(page)).media;
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("tab", { name: "Shorts" }).click();
+  await page.getByRole("spinbutton", { name: "Clips" }).fill("2");
+  await page.getByRole("spinbutton", { name: "Shortest, s" }).fill("6");
+  await page.getByRole("spinbutton", { name: "Longest, s" }).fill("16");
+  await page.getByRole("button", { name: "Find and make shorts" }).click();
+  const result = page.getByTestId("create-result");
+  await expect(result).toBeVisible({ timeout: 90_000 });
+  const made = await state(page);
+  expect(made.media).toEqual(media);
+  expect(made.sequences).toHaveLength(2);
+  const spans = made.sequences.map((short) => {
+    expect([short.width, short.height]).toEqual([1080, 1920]);
+    expect(short.duration).toBeGreaterThan(5);
+    expect(short.duration).toBeLessThanOrEqual(16.5);
+    expect(short.captions.length).toBeGreaterThan(2);
+    const clips = short.tracks.find((t: any) => t.name === "Main")!.clips;
+    clips.reduce((end: number, clip: any) => { expect(Math.abs(clip.start - end)).toBeLessThan(0.034); return clip.start + clip.duration; }, 0);
+    return [clips[0].inPoint, clips.at(-1).inPoint + clips.at(-1).duration];
+  }).sort((a, b) => a[0] - b[0]);
+  // Two different passages, not the same one twice.
+  expect(spans[1][0]).toBeGreaterThanOrEqual(spans[0][1] - 0.1);
+  await page.evaluate(() => (window as any).__openreelE2E.project.getState().undo());
+  expect((await state(page)).active.tracks.flatMap((t: any) => t.clips)).toEqual([]);
+});
+
+test("raw footage becomes three branded 30-second vertical ads that stay editable, undo, export and reopen", async ({ page }, testInfo) => {
+  // Software rendering takes many minutes for a 30-second 1080×1920 export, so that part is opt-in: OPENREEL_E2E_EXPORT_AD=1.
+  test.setTimeout(process.env.OPENREEL_E2E_EXPORT_AD === "1" ? 1_800_000 : 240_000);
+  await newProject(page);
 
   // With nothing imported, Create says what to do instead of offering a button that cannot work.
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.getByText(/^Add your clips first/)).toBeVisible();
-  await importInput(page).setInputFiles(Object.values(FILES));
-  await page.getByRole("button", { name: "Media", exact: true }).click();
-  await page.getByLabel("Select media music.wav").waitFor({ timeout: 90_000 });
-  await page.getByLabel("Select media owner-talk.mp4").dblclick();
-  await page.getByTestId("source-transcript-toggle").click();
-  await page.getByTestId("source-transcript-import-input").setInputFiles({ name: "talk.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ language: "en", segments: TALK.segments })) });
-  await expect(page.locator("[data-word-index]").first()).toBeVisible();
+  await openWithFootage(page, Object.values(FILES));
 
   // The brand: name, colour, and a call to action that the Create panel picks up.
   await page.getByRole("button", { name: "Graphics", exact: true }).click();
@@ -129,7 +185,7 @@ test("raw footage becomes three branded 30-second vertical ads that stay editabl
     expect(cut.tracks.find((t: any) => t.name === "Music")!.clips.length).toBeGreaterThan(0);
     expect(cut.captions.length).toBeGreaterThan(8);
     expect(cut.captions.every((c: any) => c.words > 0 && c.highlight?.toUpperCase() === "#FF6A00")).toBe(true);
-    expect(cut.captions.map((c: any) => c.text).join(" ")).not.toMatch(/\bum\b/i);
+    expect(cut.captions.map((c: any) => c.text).join(" ")).not.toMatch(/\bum\b|say that again/i);
     const cta = cut.titles.find((title: any) => title.text === "Get your free quote")!;
     expect(cta.box.toUpperCase()).toBe("#FF6A00");
     expect(cta.end).toBeCloseTo(cut.duration, 1);
@@ -162,6 +218,11 @@ test("raw footage becomes three branded 30-second vertical ads that stay editabl
   expect((await state(page)).sequences).toEqual(made.sequences);
 
   if (process.env.OPENREEL_E2E_EXPORT_AD === "1") {
+    // A title, the first cutaway, a caption over the talk, and the call to action.
+    const cutaway = made.sequences[0].tracks.find((t: any) => t.name === "Cutaways")!.clips[0];
+    const times = [1, cutaway.start + 1, cutaway.start + cutaway.duration + 1.5, made.sequences[0].duration - 1].map((t) => Math.round(t * 30) / 30);
+    const previews: number[][] = [];
+    for (const time of times) previews.push(await previewThumb(page, time));
     await page.getByRole("button", { name: "Export", exact: true }).first().click();
     const dialog = page.getByRole("dialog");
     const download = page.waitForEvent("download", { timeout: 1_500_000 });
@@ -170,7 +231,27 @@ test("raw footage becomes three branded 30-second vertical ads that stay editabl
     await (await download).saveAs(file);
     const probe = JSON.parse(execFileSync(E2E_FFPROBE, ["-v", "error", "-show_streams", "-show_format", "-of", "json", file], { encoding: "utf8" }));
     expect(probe.streams.find((s: any) => s.codec_type === "video")).toMatchObject({ width: 1080, height: 1920 });
-    expect(Number(probe.format.duration)).toBeCloseTo(made.sequences[0].duration, 0);
+    expect(Math.abs(Number(probe.format.duration) - made.sequences[0].duration)).toBeLessThan(0.15);
     expect(probe.streams.some((s: any) => s.codec_type === "audio")).toBe(true);
+    const differences = times.map((time, i) => difference(previews[i], exportThumb(file, time)));
+    console.log(`preview/export difference out of 255 at ${times.map((t) => t.toFixed(2)).join(", ")} s: ${differences.map((d) => d.toFixed(2)).join(", ")}`);
+    for (const d of differences) expect(d).toBeLessThan(8);
+    await page.keyboard.press("Escape");
   }
+
+  // Save, close and reopen: every version, its captions and its footage come back.
+  const saved = await state(page);
+  const projectId = await page.evaluate(async () => { const s = (window as any).__openreelE2E.project.getState(); await s.forceSave(); return s.project.id; });
+  await page.reload();
+  await page.locator('canvas[aria-label^="Program frame"]').waitFor({ timeout: 60_000 }).catch(() => undefined);
+  const recovered = await page.evaluate(async (id) => {
+    const store = (window as any).__openreelE2E.project;
+    store.setState({ project: { ...store.getState().project, id } });
+    const saves = await store.getState().checkForRecovery();
+    return saves.length ? store.getState().recoverFromAutoSave(saves[0].id) : null;
+  }, projectId);
+  expect(recovered).toBe(true);
+  expect(await state(page)).toEqual(saved);
+  const missing = await page.evaluate(() => (window as any).__openreelE2E.project.getState().project.mediaLibrary.items.filter((m: any) => m.isPlaceholder || !m.blob).length);
+  expect(missing).toBe(0);
 });

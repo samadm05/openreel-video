@@ -118,6 +118,13 @@ describe("highlights", () => {
     expect(first.end).toBeLessThanOrEqual(second.start);
     for (const f of found) { expect(f.spoken).toBeGreaterThanOrEqual(5); expect(f.spoken).toBeLessThanOrEqual(9); expect(f.reasons.length).toBeGreaterThan(0); }
   });
+  it("leaves out remarks about the recording, but not sentences that only sound like them", () => {
+    const remarks = ["Let me say that again.", "Sorry, let’s start over.", "Um, okay, take two.", "Hold on.", "Can we do that one more time?", "Are we recording?", "I'm going to start again."];
+    const content = ["Let me say that again and again our prices never change.", "Take two minutes to call us.", "Hold on to your old windows.", "We start over on every pane.", "Let us do that for you."];
+    const flags = (lines: string[]) => lines.map((line) => scoreSpeech("m", speak([line]).transcript)[0].retake);
+    expect(flags(remarks)).toEqual(remarks.map(() => true));
+    expect(flags(content)).toEqual(content.map(() => false));
+  });
   it("drops hesitations from the spoken ranges", () => {
     const [segment] = scoreSpeech("m", speak(["We um really clean windows."]).transcript);
     expect(segment.ranges).toHaveLength(2);

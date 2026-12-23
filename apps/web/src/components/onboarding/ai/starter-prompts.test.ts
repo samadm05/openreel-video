@@ -28,7 +28,7 @@ describe("starter prompts", () => {
   });
 
   it("the catalog really lacks the features the chips avoid", () => {
-    for (const name of ["detect_scenes", "remove_pauses", "transcribe", "auto_caption", "beat_sync", "import_media"]) {
+    for (const name of ["generate_image", "generate_video", "text_to_speech", "translate_captions", "remove_background", "stabilize_clip", "track_motion", "import_media"]) {
       expect(catalog.has(name)).toBe(false);
     }
   });
