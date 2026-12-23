@@ -69,9 +69,9 @@ export function BrandDetails(): JSX.Element {
         {error && <p role="alert" className="text-[11px] text-status-error">{error}</p>}
       </div>
       <div className="space-y-1.5"><Label htmlFor={`${id}-cta`} className="text-[11px] text-fg-muted">{t("Call to action")}</Label>
-        <Input id={`${id}-cta`} value={kit.ctaText} maxLength={120} placeholder={t("e.g. Get a free quote")} className="h-[30px] text-[12px]" onChange={(event) => update({ ctaText: event.target.value })} /></div>
+        <Input id={`${id}-cta`} value={kit.ctaText} maxLength={120} placeholder={t("e.g. Get a free quote")} className="h-[30px] text-[12px] md:text-[12px]" onChange={(event) => update({ ctaText: event.target.value })} /></div>
       <div className="space-y-1.5"><Label htmlFor={`${id}-site`} className="text-[11px] text-fg-muted">{t("Website")}</Label>
-        <Input id={`${id}-site`} value={kit.website} maxLength={200} inputMode="url" className="h-[30px] text-[12px]" onChange={(event) => update({ website: event.target.value })} /></div>
+        <Input id={`${id}-site`} value={kit.website} maxLength={200} inputMode="url" className="h-[30px] text-[12px] md:text-[12px]" onChange={(event) => update({ website: event.target.value })} /></div>
       <div className="space-y-1.5"><Label htmlFor={`${id}-captions`} className="text-[11px] text-fg-muted">{t("Caption style")}</Label>
         <Select value={kit.captionStyle ?? AUTO} onValueChange={(value) => update({ captionStyle: value === AUTO ? null : value as CaptionAnimationStyle })}>
           <SelectTrigger id={`${id}-captions`} className="h-[30px] text-[12px]"><SelectValue /></SelectTrigger>

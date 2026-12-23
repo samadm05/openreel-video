@@ -41,7 +41,7 @@ export function ShortsForm({ onAddMedia }: { onAddMedia: () => void }): JSX.Elem
     <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); if (!busy && chosen.length) make(); }}>
       <p className="text-[12px] leading-5 text-fg-2">{t("Finds passages that make sense on their own, trims pauses, and gives each one its own sequence. The original stays as it is.")}</p>
       <FootagePicker items={items} leftOut={draft.leftOut} disabled={busy} onChange={(leftOut) => edit({ leftOut })} />
-      <Field label={t("Topics to favor")}>{(id) => <Input id={id} value={draft.goal} disabled={busy} maxLength={300} className="h-[30px] text-[12px]" placeholder={t("Optional")} onChange={(event) => edit({ goal: event.target.value })} />}</Field>
+      <Field label={t("Topics to favor")}>{(id) => <Input id={id} value={draft.goal} disabled={busy} maxLength={300} className="h-[30px] text-[12px] md:text-[12px]" placeholder={t("Optional")} onChange={(event) => edit({ goal: event.target.value })} />}</Field>
       <div className="grid grid-cols-3 gap-2">
         <NumberField label={t("Clips")} value={draft.count} min={1} max={12} disabled={busy} onChange={(count) => edit({ count })} />
         <NumberField label={t("Shortest, s")} value={draft.min} min={3} max={600} disabled={busy} onChange={(value) => edit({ min: value })} />

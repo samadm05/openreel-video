@@ -32,7 +32,7 @@ export function AssistantPreferences({ disabled }: { disabled: boolean }): JSX.E
             <li key={item.id} className="rounded-md border border-border bg-bg-2 px-2.5 py-1.5">
               {editing?.id === item.id ? (
                 <form className="flex gap-1.5" onSubmit={(event) => { event.preventDefault(); if (attempt(() => edit(item.id, editing.text))) setEditing(null); }}>
-                  <Input autoFocus aria-label={t("Edit preference")} value={editing.text} maxLength={MAX_PREFERENCE_LENGTH} className="h-7 text-[12px]" onChange={(event) => setEditing({ id: item.id, text: event.target.value })} />
+                  <Input autoFocus aria-label={t("Edit preference")} value={editing.text} maxLength={MAX_PREFERENCE_LENGTH} className="h-7 text-[12px] md:text-[12px]" onChange={(event) => setEditing({ id: item.id, text: event.target.value })} />
                   <Button type="submit" size="sm" className="h-7 text-[11px]">{t("Save")}</Button>
                 </form>
               ) : (
@@ -51,7 +51,7 @@ export function AssistantPreferences({ disabled }: { disabled: boolean }): JSX.E
       <form className="space-y-1.5" onSubmit={(event) => { event.preventDefault(); if (attempt(() => add({ text, projectId: scope === "project" && project ? project.id : null, origin: "user" }))) setText(""); }}>
         <Label htmlFor={`${id}-new`} className="text-xs">{t("Add a preference")}</Label>
         <div className="flex gap-1.5">
-          <Input id={`${id}-new`} value={text} disabled={disabled} maxLength={MAX_PREFERENCE_LENGTH} placeholder={t("e.g. Keep captions to two words, never use emoji")} className="h-7 min-w-0 flex-1 text-[12px]" onChange={(event) => setText(event.target.value)} />
+          <Input id={`${id}-new`} value={text} disabled={disabled} maxLength={MAX_PREFERENCE_LENGTH} placeholder={t("e.g. Keep captions to two words, never use emoji")} className="h-7 min-w-0 flex-1 text-[12px] md:text-[12px]" onChange={(event) => setText(event.target.value)} />
           {project && <Select value={scope} disabled={disabled} onValueChange={(value) => setScope(value as Scope)}>
             <SelectTrigger aria-label={t("Where it applies")} className="h-7 w-32 text-[12px]"><SelectValue /></SelectTrigger>
             <SelectContent><SelectItem value="everywhere">{t("All projects")}</SelectItem><SelectItem value="project">{t("This project")}</SelectItem></SelectContent>

@@ -47,7 +47,7 @@ export function Shape({ value, onChange, disabled }: { value: string; onChange: 
 /** A number box that tolerates half-typed values and settles inside its limits when left. */
 export function NumberField({ label, value, min, max, onChange, disabled }: { label: string; value: number; min: number; max: number; onChange: (value: number) => void; disabled?: boolean }): JSX.Element {
   return <Field label={label}>{(id) => (
-    <Input id={id} type="number" inputMode="numeric" min={min} max={max} disabled={disabled} value={Number.isFinite(value) ? value : ""} className="h-[30px] text-[12px]"
+    <Input id={id} type="number" inputMode="numeric" min={min} max={max} disabled={disabled} value={Number.isFinite(value) ? value : ""} className="h-[30px] text-[12px] md:text-[12px]"
       onChange={(event) => onChange(event.target.value === "" ? NaN : Number(event.target.value))}
       onBlur={() => onChange(Math.min(max, Math.max(min, Math.round(Number.isFinite(value) ? value : min))))} />
   )}</Field>;

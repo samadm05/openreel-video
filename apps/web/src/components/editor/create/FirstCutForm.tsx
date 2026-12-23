@@ -65,11 +65,11 @@ export function FirstCutForm({ onAddMedia }: { onAddMedia: () => void }): JSX.El
         <Textarea id={id} rows={draft.variants > 1 ? 3 : 1} value={draft.hooks} disabled={busy} maxLength={700} className="min-h-[30px] resize-none text-[12px]" placeholder={t("Optional")} onChange={(event) => edit({ hooks: event.target.value })} />
       )}</Field>
       <Field label={t("Call to action at the end")}>{(id) => (
-        <Input id={id} value={cta} disabled={busy} maxLength={120} className="h-[30px] text-[12px]" placeholder={t("Optional")} onChange={(event) => edit({ cta: event.target.value })} />
+        <Input id={id} value={cta} disabled={busy} maxLength={120} className="h-[30px] text-[12px] md:text-[12px]" placeholder={t("Optional")} onChange={(event) => edit({ cta: event.target.value })} />
       )}</Field>
       {music.length > 0 && <Field label={t("Music")} hint={t("Only use music you have the rights to.")}>{(id) => (
         <Select value={music.some((m) => m.id === draft.musicMediaId) ? draft.musicMediaId! : NO_MUSIC} disabled={busy} onValueChange={(value) => edit({ musicMediaId: value === NO_MUSIC ? null : value })}>
-          <SelectTrigger id={id} className="h-[30px] text-[12px]"><SelectValue /></SelectTrigger>
+          <SelectTrigger id={id} className="h-[30px] text-[12px] md:text-[12px]"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value={NO_MUSIC}>{t("No music")}</SelectItem>{music.map((m) => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}</SelectContent>
         </Select>
       )}</Field>}

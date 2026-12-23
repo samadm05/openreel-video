@@ -45,7 +45,7 @@ export function FindFootage(): JSX.Element {
   if (!media.length) return <p className="p-3 text-center text-[12px] leading-5 text-fg-2">{t("Add media to search it.")}</p>;
   return (
     <div className="space-y-3">
-      <Input type="search" aria-label={t("Search your footage")} placeholder={t("Words, a description, dark, still, a file name…")} value={query} onChange={(event) => setQuery(event.target.value)} className="h-[30px] text-[12px]" />
+      <Input type="search" aria-label={t("Search your footage")} placeholder={t("Words, a description, dark, still, a file name…")} value={query} onChange={(event) => setQuery(event.target.value)} className="h-[30px] text-[12px] md:text-[12px]" />
       {unseen.length > 0 && (
         <div className="space-y-1.5 rounded-md border border-border bg-bg-2 p-2.5">
           <p className="text-[11px] leading-4 text-fg-2" role="status">{working.length ? t("Looking at {name}…", { name: working[0].name }) : t("{count} files have not been looked at. This runs on this device and is remembered.", { count: unseen.length })}</p>
