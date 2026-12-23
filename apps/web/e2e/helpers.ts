@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { basename } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { FIXTURE_PATH } from "./global-setup";
 
 export const FPS = 30;
@@ -98,7 +99,20 @@ export const shape = (clips: ClipState[]) =>
  */
 export const importInput = (page: Page): Locator => page.locator('[data-tour="assets"] input[type="file"]');
 
+/**
+ * With OPENREEL_E2E_LOCAL_FFMPEG=1, answer the app's FFmpeg core download from the same npm package in node_modules,
+ * so FFmpeg-backed features can be tested on a machine that cannot reach the CDN.
+ */
+async function serveLocalFfmpegCore(page: Page): Promise<void> {
+  if (process.env.OPENREEL_E2E_LOCAL_FFMPEG !== "1") return;
+  await page.route("https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm/*", (route) => {
+    const file = basename(new URL(route.request().url()).pathname);
+    return route.fulfill({ path: join(dirname(fileURLToPath(import.meta.url)), "../../../node_modules/@ffmpeg/core/dist/esm", file), headers: { "access-control-allow-origin": "*", "cross-origin-resource-policy": "cross-origin" } });
+  });
+}
+
 export async function openEditor(page: Page, fixturePath = FIXTURE_PATH): Promise<void> {
+  await serveLocalFfmpegCore(page);
   await page.addInitScript(() => {
     try {
       localStorage.setItem("openreel-onboarding-complete", "true");

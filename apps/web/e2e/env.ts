@@ -8,6 +8,18 @@ import { chromium, type Browser, type LaunchOptions } from "@playwright/test";
  */
 export const E2E_CHANNEL = process.env.OPENREEL_E2E_CHANNEL || "chrome";
 
+/**
+ * OPENREEL_E2E_EXECUTABLE=<path> launches that browser binary instead of a channel, for machines
+ * where Chrome is not installed but a Chromium with H.264 is (some cloud containers). It wins over
+ * the channel. Such a build has no AAC encoder, so MP4 exports there carry Opus audio.
+ */
+export const E2E_EXECUTABLE = process.env.OPENREEL_E2E_EXECUTABLE || undefined;
+
+/** Which browser to launch; spread into every launch call and into Playwright's launchOptions. */
+export const BROWSER_LAUNCH: Pick<LaunchOptions, "channel" | "executablePath"> = E2E_EXECUTABLE
+  ? { executablePath: E2E_EXECUTABLE }
+  : { channel: E2E_CHANNEL };
+
 /** Space separated override for the GPU-enabled launch flags. */
 const GPU_OVERRIDE = process.env.OPENREEL_E2E_GPU_ARGS?.split(/\s+/).filter(Boolean);
 
@@ -59,7 +71,7 @@ export const SOFTWARE_ARGS: string[] = [
   ...(process.platform === "linux" ? ["--no-sandbox"] : []),
 ];
 
-export const GPU_LAUNCH: LaunchOptions = { channel: E2E_CHANNEL, headless: true, args: GPU_ARGS };
+export const GPU_LAUNCH: LaunchOptions = { ...BROWSER_LAUNCH, headless: true, args: GPU_ARGS };
 
 /**
  * Launch a WebGPU-enabled browser for the GPU-vs-fallback comparisons, or

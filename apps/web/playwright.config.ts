@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { defineConfig } from "@playwright/test";
-import { E2E_CHANNEL, GPU_ARGS, NOWEBGPU_ARGS, SOFTWARE_ARGS } from "./e2e/env";
+import { BROWSER_LAUNCH, E2E_CHANNEL, E2E_EXECUTABLE, GPU_ARGS, NOWEBGPU_ARGS, SOFTWARE_ARGS } from "./e2e/env";
 
 const CI = !!process.env.CI;
 
@@ -35,7 +35,7 @@ export default defineConfig({
     : [["list"]],
   use: {
     baseURL: `http://localhost:${PORT}`,
-    channel: E2E_CHANNEL,
+    ...(E2E_EXECUTABLE ? {} : { channel: E2E_CHANNEL }),
     trace: CI ? "retain-on-failure" : "off",
     headless: true,
     viewport: { width: 1600, height: 900 },
@@ -48,6 +48,7 @@ export default defineConfig({
       testIgnore: [/fallback-.*\.spec\.ts$/, /[\\/]soak[\\/]/],
       use: {
         launchOptions: {
+          ...BROWSER_LAUNCH,
           args: GPU_ARGS,
         },
       },
@@ -61,6 +62,7 @@ export default defineConfig({
       testMatch: /fallback-.*\.spec\.ts$/,
       use: {
         launchOptions: {
+          ...BROWSER_LAUNCH,
           args: NOWEBGPU_ARGS,
         },
       },
@@ -72,6 +74,7 @@ export default defineConfig({
       testMatch: /fallback-.*\.spec\.ts$/,
       use: {
         launchOptions: {
+          ...BROWSER_LAUNCH,
           args: SOFTWARE_ARGS,
         },
       },

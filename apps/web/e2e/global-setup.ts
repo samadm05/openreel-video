@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { chromium } from "@playwright/test";
-import { E2E_CHANNEL } from "./env";
+import { BROWSER_LAUNCH, E2E_CHANNEL, E2E_EXECUTABLE } from "./env";
 import { preflightBrowser } from "./browser-preflight";
 
 export const FIXTURE_DIR = join(tmpdir(), "openreel-e2e-fixtures-v3");
@@ -12,7 +12,7 @@ export const AUDIO_FIXTURE_PATH = join(FIXTURE_DIR, "tone-4s.wav");
 
 /** 3 x 2s scenes (testsrc2, solid red, smptebars), 640x360 @ 30fps + sine audio. */
 export default async function globalSetup(): Promise<void> {
-  await preflightBrowser(E2E_CHANNEL, () => chromium.launch({ channel: E2E_CHANNEL, headless: true, timeout: 45_000 }));
+  await preflightBrowser(E2E_EXECUTABLE ?? E2E_CHANNEL, () => chromium.launch({ ...BROWSER_LAUNCH, headless: true, timeout: 45_000 }));
   try {
     execFileSync("ffmpeg", ["-version"], { stdio: "ignore" });
   } catch {
