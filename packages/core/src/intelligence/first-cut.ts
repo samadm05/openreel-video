@@ -123,6 +123,11 @@ const describe = (window: ShotWindow, role: FirstCutRole): string => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
+const STAGE_RANK: Record<Stage, number> = { before: 0, during: 1, after: 2 };
+const hasStory = (windows: readonly ShotWindow[]) => windows.some((w) => w.stage === "before") && windows.some((w) => w.stage === "after");
+/** Footage order, except that a before/after story runs from the problem to the result. */
+const storyOrder = (staged: boolean) => (a: ShotWindow, b: ShotWindow) => (staged ? STAGE_RANK[a.stage] - STAGE_RANK[b.stage] : 0) || a.order - b.order || a.start - b.start;
+
 function planMontage(entries: readonly FootageEntry[], brief: FirstCutBrief, goal: ReadonlySet<string>, notices: string[]): FirstCutSegment[] {
   const length = SHOT_SECONDS[brief.pacing];
   const pool = shotWindows(entries, length, goal);
@@ -144,9 +149,8 @@ function planMontage(entries: readonly FootageEntry[], brief: FirstCutBrief, goa
     used.set(window.entry.mediaId, (used.get(window.entry.mediaId) ?? 0) + 1);
     total += window.end - window.start;
   }
-  const stageRank: Record<Stage, number> = { before: 0, during: 1, after: 2 };
-  const staged = picked.some((w) => w.stage === "before") && picked.some((w) => w.stage === "after");
-  const natural = (a: ShotWindow, b: ShotWindow) => (staged ? stageRank[a.stage] - stageRank[b.stage] : 0) || a.order - b.order || a.start - b.start;
+  const staged = hasStory(picked);
+  const natural = storyOrder(staged);
   const byScore = [...picked].sort((a, b) => b.score - a.score || natural(a, b));
   // With a before/after story the result is the hook: open on it, then go back to how it started.
   const openers = staged ? [...byScore.filter((w) => w.stage === "after"), ...byScore.filter((w) => w.stage !== "after")] : byScore;
@@ -245,14 +249,26 @@ function planTalking(entries: readonly FootageEntry[], brief: FirstCutBrief, goa
   // Cutaways: pictures of the subject over long talking stretches, with the voice carrying on underneath.
   const speakers = new Set(spoken.map((e) => e.mediaId));
   const length = SHOT_SECONDS[brief.pacing];
-  const cutaways = shotWindows(entries.filter((e) => !speakers.has(e.mediaId)), length, goal).filter((w) => w.talking < 0.5)
+  const pool = shotWindows(entries.filter((e) => !speakers.has(e.mediaId)), length, goal).filter((w) => w.talking < 0.5)
     .sort((a, b) => b.score - a.score || a.order - b.order || a.start - b.start);
+  // One picture from every clip before a second from any of them.
+  const turn = new Map<string, number>();
+  const cutaways = pool.map((window) => { const round = turn.get(window.entry.mediaId) ?? 0; turn.set(window.entry.mediaId, round + 1); return { window, round }; })
+    .sort((a, b) => a.round - b.round).map(({ window }) => window);
   const gap = CUTAWAY_AFTER[brief.pacing];
-  const main = [...segments];
-  let at = Math.max(2.5, main.find((s) => s.role !== "hook")?.start ?? 2.5) + 0.8;
+  const opens = Math.max(2.5, segments.find((s) => s.role !== "hook")?.start ?? 2.5) + 0.8;
+  const lasts = (window: ShotWindow) => Math.min(window.end - window.start, length);
+  const fitting: ShotWindow[] = [];
+  let at = opens;
   for (const window of cutaways) {
-    const duration = Math.min(window.end - window.start, length);
-    if (at + duration > cursor - 1) break;
+    if (at + lasts(window) > cursor - 1) break;
+    fitting.push(window);
+    at += lasts(window) + gap;
+  }
+  if (hasStory(fitting)) fitting.sort(storyOrder(true));
+  at = opens;
+  for (const window of fitting) {
+    const duration = lasts(window);
     const image = window.entry.mediaType === "image";
     segments.push({
       mediaId: window.entry.mediaId, mediaType: image ? "image" : "video", sourceStart: image ? 0 : window.start,

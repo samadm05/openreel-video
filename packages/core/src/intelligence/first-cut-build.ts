@@ -4,7 +4,7 @@ import type { CaptionAnimationStyle, Clip, SubtitleStyle, Track, Transform } fro
 import type { TextAnimation, TextClip, TextStyle } from "../text/types";
 import { DEFAULT_TEXT_STYLE, DEFAULT_TEXT_TRANSFORM } from "../text/types";
 import { DEFAULT_LIVE_DUCKING } from "../audio/live-ducking";
-import { activateSequence, createSequence, listSequences, syncActiveSequence } from "../timeline/sequences";
+import { activateSequence, createSequence, ensureSequences, listSequences, renameSequence, syncActiveSequence } from "../timeline/sequences";
 import { buildCaptions, wordsInClip } from "./caption-build";
 import type { FirstCutPlan, FirstCutTitle } from "./first-cut";
 
@@ -34,7 +34,7 @@ export interface FirstCutBuildOptions {
 
 export interface FirstCutBuildResult {
   readonly project: Project;
-  readonly sequenceId: string | null;
+  readonly sequenceId: string;
   readonly sequenceName: string;
   readonly clipIds: readonly string[];
   readonly captionCount: number;
@@ -123,12 +123,18 @@ export function buildFirstCut(source: Project, plan: FirstCutPlan, options: Firs
 
   const reuse = isActiveSequenceEmpty(source);
   let project = source;
-  let sequenceId: string | null = null;
+  let sequenceId: string;
   let sequenceName = options.name;
   if (reuse) {
-    project = { ...source, settings: { ...source.settings, ...options.settings } };
-    sequenceName = listSequences(source).find((s) => s.id === source.activeSequenceId)?.name ?? source.name;
-    sequenceId = source.activeSequenceId ?? null;
+    const ready = ensureSequences(source);
+    sequenceId = ready.activeSequenceId!;
+    sequenceName = listSequences(ready).find((s) => s.id === sequenceId)!.name;
+    project = { ...ready, settings: { ...ready.settings, ...options.settings } };
+    // A name the editor made up gives way to the cut's own; one the user chose stays.
+    if (/^Sequence \d+$/.test(sequenceName)) {
+      const renamed = renameSequence(project, sequenceId, uniqueName(ready, options.name));
+      if (renamed.ok) { project = renamed.project; sequenceName = listSequences(project).find((s) => s.id === sequenceId)!.name; }
+    }
   } else {
     const created = createSequence(source, { name: uniqueName(source, options.name), settings: options.settings });
     if (!created.ok || !created.sequenceId) throw new Error(created.ok ? "The sequence could not be created." : created.message);

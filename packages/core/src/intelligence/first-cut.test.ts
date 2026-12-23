@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { renameSequence } from "../timeline/sequences";
 import { buildCaptions, wordsInClip } from "./caption-build";
 import { planFirstCut, type FirstCutBrief } from "./first-cut";
 import { buildFirstCut, isActiveSequenceEmpty } from "./first-cut-build";
@@ -50,6 +51,11 @@ describe("talking first cut", () => {
     expect(plan.titles[0]).toMatchObject({ kind: "hook", start: 0 });
     const cta = plan.titles[1];
     expect(cta.start + cta.duration).toBeCloseTo(plan.duration, 5);
+  });
+  it("shows the problem before the result, whatever order the clips were added in", () => {
+    const pictures = [entry("clean", 12, { mediaName: "after-clean-window.mp4", analysis: analysis(12, { shots: [shot(0, 12, { quality: 0.95 })] }) }), entry("dirty", 12, { mediaName: "before-dirty-window.mp4", analysis: analysis(12, { shots: [shot(0, 12, { quality: 0.5 })] }) })];
+    const broll = planFirstCut([footage[0], ...pictures], brief({ pacing: "fast", targetDuration: 30 })).segments.filter((s) => s.layer === "overlay").sort((a, b) => a.start - b.start);
+    expect(broll.slice(0, 2).map((s) => s.mediaId)).toEqual(["dirty", "clean"]);
   });
   it("gives a different opening for each variant", () => {
     const openings = [0, 1].map((variant) => planFirstCut(footage, brief({ variant })).segments[0].sourceStart);
@@ -149,7 +155,7 @@ describe("building the cut", () => {
     const built = buildFirstCut(before, plan, options);
     const { timeline, settings, textClips } = built.project;
     expect(before.timeline.tracks[0].clips).toEqual([]);
-    expect(built.sequenceId).toBeNull();
+    expect(built).toMatchObject({ sequenceId: built.project.activeSequenceId, sequenceName: "First cut" });
     expect(settings).toMatchObject({ width: 1080, height: 1920 });
     expect(timeline.tracks.map((t) => t.name)).toEqual(["Titles", "Logo", "Cutaways", "Main", "Music"]);
     const main = timeline.tracks.find((t) => t.name === "Main")!.clips;
@@ -177,12 +183,17 @@ describe("building the cut", () => {
     const second = buildFirstCut(first, planFirstCut(footage, brief({ variant: 1, ctaText: "Book now" })), options);
     const third = buildFirstCut(second.project, plan, options);
     expect(second.project.sequences).toHaveLength(2);
-    expect(third.sequenceName).toBe("First cut 2");
+    expect([second.sequenceName, third.sequenceName]).toEqual(["First cut 2", "First cut 3"]);
     expect(second.project.sequences![0].timeline.tracks).toEqual(first.timeline.tracks);
     expect(second.project.textClips).toHaveLength(2);
     const diff = describeProjectChanges(first, second.project);
     expect(diff.changes[0]).toMatchObject({ kind: "added", subject: "sequence", count: 1 });
     expect(diff.changes[0].text).toContain("First cut");
+  });
+  it("keeps the name of an empty sequence the user named", () => {
+    const named = renameSequence(project(items), "seq_main", "Spring campaign");
+    if (!named.ok) throw new Error(named.message);
+    expect(buildFirstCut(named.project, plan, options).sequenceName).toBe("Spring campaign");
   });
 });
 

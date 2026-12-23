@@ -1,5 +1,5 @@
 import {
-  buildFirstCut, planFirstCut, planHighlights, scoreSpeech,
+  buildFirstCut, openSequence, planFirstCut, planHighlights, scoreSpeech,
   type FirstCutApproach, type FirstCutBuildOptions, type FirstCutLook, type FirstCutPacing, type FirstCutPlan, type FirstCutSegment, type FirstCutTitle, type FootageEntry,
 } from "@openreel/core/intelligence";
 import type { TranscriptWord } from "@openreel/core/captions/transcript";
@@ -43,7 +43,7 @@ export interface FirstCutRequest extends CutFinish {
 }
 
 export interface MadeCut {
-  readonly sequenceId: string | null;
+  readonly sequenceId: string;
   readonly sequenceName: string;
   readonly duration: number;
   readonly captionCount: number;
@@ -67,10 +67,10 @@ const stopIfAborted = (signal?: AbortSignal) => { if (signal?.aborted) throw new
  * Look at (and optionally transcribe) the footage a cut may use. Results come from the cache when there are any.
  * One unreadable file does not stop the rest: it is left out and named in `problems`.
  */
-export async function prepareFootage(project: Project, mediaIds: readonly string[] | undefined, options: PrepareOptions = {}): Promise<{ entries: FootageEntry[]; problems: string[] }> {
+export async function prepareFootage(project: Project, mediaIds: readonly string[] | undefined, options: PrepareOptions = {}): Promise<{ entries: FootageEntry[]; problems: string[]; silent: string[] }> {
   const items = project.mediaLibrary.items.filter((item) => (item.type === "video" || item.type === "image") && !item.isPlaceholder && (!mediaIds || mediaIds.includes(item.id)));
   if (!items.length) throw new Error("Add at least one video or image to the project first.");
-  const problems: string[] = [], usable: string[] = [];
+  const problems: string[] = [], usable: string[] = [], silent: string[] = [];
   const store = getMediaIntelligenceStore();
   for (const [index, media] of items.entries()) {
     stopIfAborted(options.signal);
@@ -81,7 +81,8 @@ export async function prepareFootage(project: Project, mediaIds: readonly string
     stopIfAborted(options.signal);
     if (!analyzed.analysis) { problems.push(`${media.name}: ${analyzed.error ?? "the file is not available"}`); continue; }
     usable.push(media.id);
-    if (options.transcribe && media.type === "video" && analyzed.analysis.audio?.activity.length) {
+    if (options.transcribe && media.type === "video") {
+      if (!analyzed.analysis.audio?.activity.length) { silent.push(media.name); continue; }
       const transcripts = getSourceTranscriptStore();
       const known = await transcripts.getState().refresh(media);
       if (known.status === "ready") continue;
@@ -92,7 +93,7 @@ export async function prepareFootage(project: Project, mediaIds: readonly string
   }
   if (!usable.length) throw new Error(problems[0] ?? "None of the footage could be read.");
   options.onProgress?.(1, "Footage ready");
-  return { entries: await loadFootageEntries(project, usable), problems };
+  return { entries: await loadFootageEntries(project, usable), problems, silent };
 }
 
 /** Transcribe a source on this device, stopping the background task when the caller gives up. */
@@ -122,7 +123,7 @@ function finishOptions(project: Project, finish: CutFinish, name: string, words:
 }
 
 const made = (built: ReturnType<typeof buildFirstCut>, plan: FirstCutPlan): MadeCut => ({
-  sequenceId: built.sequenceId ?? built.project.activeSequenceId ?? null, sequenceName: built.sequenceName, duration: built.project.timeline.duration,
+  sequenceId: built.sequenceId, sequenceName: built.sequenceName, duration: built.project.timeline.duration,
   captionCount: built.captionCount, approach: plan.approach, segments: plan.segments, titles: plan.titles, notices: plan.notices,
 });
 
@@ -145,7 +146,7 @@ export function makeFirstCuts(project: Project, entries: readonly FootageEntry[]
     current = built.project;
     cuts.push(made(built, plan));
   }
-  return { project: current, cuts };
+  return { project: openSequence(current, cuts[0].sequenceId), cuts };
 }
 
 export interface ShortsRequest extends CutFinish { readonly count: number; readonly minDuration: number; readonly maxDuration: number; readonly goal?: string; readonly mediaIds?: readonly string[] }
@@ -167,7 +168,7 @@ export function makeShorts(project: Project, entries: readonly FootageEntry[], r
     current = built.project;
     shorts.push({ ...made(built, plan), title: pick.title, reasons: pick.reasons, mediaId: pick.mediaId, sourceStart: pick.start, sourceEnd: pick.end });
   }
-  return { project: current, shorts };
+  return { project: openSequence(current, shorts[0].sequenceId), shorts };
 }
 
 export interface CutRange { readonly mediaId: string; readonly start: number; readonly end: number; readonly keepAudio?: boolean; readonly overlayAt?: number; readonly reason?: string }
