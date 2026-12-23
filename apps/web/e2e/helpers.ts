@@ -103,7 +103,7 @@ export const importInput = (page: Page): Locator => page.locator('[data-tour="as
  * With OPENREEL_E2E_LOCAL_FFMPEG=1, answer the app's FFmpeg core download from the same npm package in node_modules,
  * so FFmpeg-backed features can be tested on a machine that cannot reach the CDN.
  */
-async function serveLocalFfmpegCore(page: Page): Promise<void> {
+export async function serveLocalFfmpegCore(page: Page): Promise<void> {
   if (process.env.OPENREEL_E2E_LOCAL_FFMPEG !== "1") return;
   await page.route("https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm/*", (route) => {
     const file = basename(new URL(route.request().url()).pathname);

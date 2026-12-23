@@ -4,7 +4,7 @@ export type MobileToolId =
   | "edit" | "audio" | "text" | "captions" | "effects" | "find"
   | "split" | "trim" | "speed" | "volume" | "animate" | "crop" | "filters" | "replace" | "delete"
   | "reverse" | "freeze" | "duplicate" | "transitions" | "music" | "sfx" | "voiceover" | "noise"
-  | "silence" | "cutout" | "vertical" | "enhance" | "media" | "graphics" | "generate" | "recipes" | "settings" | "inspector" | "timeline" | "chat" | "reset-transform";
+  | "silence" | "cutout" | "vertical" | "enhance" | "media" | "graphics" | "generate" | "create" | "recipes" | "settings" | "inspector" | "timeline" | "chat" | "reset-transform";
 
 export interface MobileTool {
   id: MobileToolId;
@@ -60,6 +60,7 @@ export const MOBILE_TOOL_GROUPS: readonly { title: string; items: readonly Mobil
     MOBILE_MAIN_TOOLS[2], MOBILE_MAIN_TOOLS[3], MOBILE_MAIN_TOOLS[4],
     { id: "graphics", label: "Graphics", icon: "sticker", keywords: "shape svg sticker background shader" },
     { id: "generate", label: "AI Generate", icon: "sparkle", ai: true, keywords: "image video speech text to speech" },
+    { id: "create", label: "Create from footage", icon: "sparkle", keywords: "first cut shorts highlights search automatic edit ad" },
     { id: "recipes", label: "Recipes", icon: "tmpl", keywords: "presets save clip effects" },
     { id: "settings", label: "Project settings", icon: "adjust", keywords: "resolution frame rate preferences" },
     { id: "inspector", label: "Advanced controls", icon: "adjust", keywords: "transform keyframes masks text shades shaders materials color grading blending particles" },

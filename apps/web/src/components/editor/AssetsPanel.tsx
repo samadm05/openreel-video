@@ -72,6 +72,7 @@ const MusicLibraryPanel = lazy(() => import("./inspector/MusicLibraryPanel").the
 
 const panelFallback = <div className="h-full" role="status" aria-label={translateNow("Loading panel")} />;
 const WorkspaceGeneratePanel = React.lazy(() => import("./WorkspaceGeneratePanel").then((m) => ({ default: m.WorkspaceGeneratePanel })));
+const WorkspaceCreatePanel = React.lazy(() => import("./WorkspaceCreatePanel").then((m) => ({ default: m.WorkspaceCreatePanel })));
 const WorkspaceRecipesPanel = React.lazy(() => import("./panels/WorkspaceRecipesPanel").then((m) => ({ default: m.WorkspaceRecipesPanel })));
 const MediaBrowserPanel = React.lazy(() => import("./MediaBrowserPanel").then((m) => ({ default: m.MediaBrowserPanel })));
 const MetadataPanel = React.lazy(() => import("./MetadataPanel").then((m) => ({ default: m.MetadataPanel })));
@@ -1537,6 +1538,12 @@ export const AssetsPanel: React.FC = () => {
         return (
           <div className="flex min-h-0 flex-1 flex-col bg-background-secondary content-area-fix">
             <React.Suspense fallback={panelFallback}><WorkspaceGeneratePanel /></React.Suspense>
+          </div>
+        );
+      case "create":
+        return (
+          <div className="flex min-h-0 flex-1 flex-col bg-background-secondary content-area-fix">
+            <React.Suspense fallback={panelFallback}><WorkspaceCreatePanel onAddMedia={triggerFileInput} /></React.Suspense>
           </div>
         );
       case "recipes":

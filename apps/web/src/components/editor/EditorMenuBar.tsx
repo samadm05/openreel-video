@@ -325,6 +325,7 @@ export function EditorMenuBar({
       { label: t("Video effects"), action: section("effects") },
       { label: t("Transitions"), action: section("transitions") },
       { label: t("Audio mixer"), action: () => ui().togglePanel("audioMixer") },
+      { label: t("Create from footage"), action: section("create") },
       { label: t("Recipes"), action: section("recipes") },
       { label: t("Markers"), action: section("markers") },
       { label: t("Media Browser"), action: section("browser") },

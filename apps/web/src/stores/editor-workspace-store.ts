@@ -21,6 +21,7 @@ export type AssetSection =
   | "transitions"
   | "graphics"
   | "ai"
+  | "create"
   | "recipes"
   | "markers"
   | "browser"

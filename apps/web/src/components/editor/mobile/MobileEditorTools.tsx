@@ -26,7 +26,7 @@ const inspectorSections: Partial<Record<MobileToolId, string>> = {
 };
 const assetSections: Partial<Record<MobileToolId, AssetSection>> = {
   audio: "audio", music: "audio", sfx: "audio", voiceover: "audio", text: "text", captions: "text",
-  effects: "effects", transitions: "transitions", media: "media", graphics: "graphics", generate: "ai", recipes: "recipes", settings: "settings",
+  effects: "effects", transitions: "transitions", media: "media", graphics: "graphics", generate: "ai", create: "create", recipes: "recipes", settings: "settings",
 };
 
 export function MobileEditorTools({ onPanel }: { onPanel: (panel: CompactPanel) => void }) {

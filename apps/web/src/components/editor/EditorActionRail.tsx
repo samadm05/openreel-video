@@ -7,6 +7,7 @@ import {
   PanelsTopLeft,
   Shapes,
   Sparkles,
+  Clapperboard,
   BookText,
   SlidersHorizontal,
   Bookmark,
@@ -31,6 +32,7 @@ import { useT } from "@openreel/i18n/react";
 
 const tools = [
   ["media", "Media", Film],
+  ["create", "Create", Clapperboard],
   ["audio", "Audio", Music2],
   ["text", "Text & captions", Type],
   ["effects", "Effects", Pencil],
