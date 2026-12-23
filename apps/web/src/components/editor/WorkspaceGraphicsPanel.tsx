@@ -1,4 +1,4 @@
-import { Suspense, lazy, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, Input, ColorPicker, ScrollArea, Collapsible, CollapsibleTrigger, CollapsibleContent, Label, Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@openreel/ui";
 import {
   Circle,
@@ -28,13 +28,14 @@ import { WorkspaceTabs, workspaceTabPanel } from "./WorkspacePrimitives";
 import { FONT_CATEGORIES, useCustomFonts } from "./inspector/font-options";
 import { useTextFontEdit } from "./inspector/useTextFontEdit";
 import { ensureFontFamily } from "../../services/project-fonts";
+import { activeBrand, useBrandStore } from "../../stores/brand-store";
+import { BrandDetails, BrandKitPicker } from "./BrandKitDetails";
 import { useT } from "@openreel/i18n/react";
 import { translateNow } from "@openreel/i18n/translate";
 
 /** The overlay templates offered here, in order: each is a real editing template, drawn on the card by its own recipe. */
 export const OVERLAY_TEMPLATE_IDS = ["overlay-progress-bar", "cinema-letterbox", "overlay-follow-callout", "cinema-light-frame"] as const;
 const builtInFonts = Object.values(FONT_CATEGORIES).flat();
-const DEFAULT_BRAND_COLORS = ["#34D399", "#111318", "#FFFFFF", "#8A8F98"] as const;
 
 /** New shapes use the brand primary once a brand kit exists, otherwise white, never a stock blue. */
 function newShapeStyle(): { fill: { type: "solid"; color: string; opacity: number }; stroke: { color: string; width: number; opacity: number } } {
@@ -46,15 +47,6 @@ function newShapeStyle(): { fill: { type: "solid"; color: string; opacity: numbe
     // Unreadable storage falls back to white.
   }
   return { fill: { type: "solid", color, opacity: 1 }, stroke: { color, width: 0, opacity: 0 } };
-}
-
-function readBrandValue(key: string, fallback: string) {
-  try { return localStorage.getItem(key) || fallback; }
-  catch { return fallback; }
-}
-function saveBrandValue(key: string, value: string) {
-  try { localStorage.setItem(key, value); }
-  catch { /* Keep the current in-memory brand usable if storage is unavailable. */ }
 }
 
 const shapes = [
@@ -93,34 +85,15 @@ export function WorkspaceGraphicsPanel({
   const t = useT();
   const [tab, setTab] = useState("shapes");
   const [category, setCategory] = useState("all");
-  const [colors, setColors] = useState<string[]>(() => {
-    const fallback = [...DEFAULT_BRAND_COLORS];
-    try {
-      const saved: unknown = JSON.parse(
-        localStorage.getItem("openreel-brand-colors") ?? "null",
-      );
-      return Array.isArray(saved) &&
-        saved.length === 4 &&
-        saved.every((c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c))
-        ? saved
-        : fallback;
-    } catch {
-      return fallback;
-    }
-  });
-  const [brandName, setBrandName] = useState(
-    () => readBrandValue("openreel-brand-name", ""),
-  );
-  const [brandFont, setBrandFont] = useState(() => readBrandValue("openreel-brand-font", "Inter"));
+  const brand = useBrandStore(activeBrand);
+  const brandConfigured = useBrandStore((state) => state.configured);
+  const { colors, name: brandName, font: brandFont } = brand;
+  const updateBrand = useBrandStore((state) => state.update);
+  // Another panel, or a brand made before kits existed, may have changed what is stored.
+  useLayoutEffect(() => { useBrandStore.getState().load(); }, []);
   const [applyingBrand, setApplyingBrand] = useState(false);
-  const [brandConfigured, setBrandConfigured] = useState(() => {
-    try {
-      return ["openreel-brand-name", "openreel-brand-colors", "openreel-brand-font"].some(key => localStorage.getItem(key) !== null);
-    } catch {
-      return false;
-    }
-  });
   const brandRevision = useRef(0);
+  useEffect(() => () => { brandRevision.current += 1; }, [brand.id]);
   const applyRequest = useRef<object | null>(null);
   const project = useProjectStore(state => state.project);
   const targets = useMemo(() => {
@@ -252,6 +225,7 @@ export function WorkspaceGraphicsPanel({
           ) : tab === "brand" ? (
             <div className="workspace-brand-editor">
               <h3>BRAND KIT</h3>
+              <BrandKitPicker />
               {!brandConfigured && (
                 <p className="workspace-brand-empty" role="status">
                   {t("No brand kit yet. Name your brand and pick its colors and title font. New shapes use the first color, and one click restyles every title.")}
@@ -263,9 +237,7 @@ export function WorkspaceGraphicsPanel({
                   placeholder={t("Your brand")}
                   value={brandName}
                   onChange={(e) => {
-                    setBrandName(e.target.value);
-                    setBrandConfigured(true);
-                    saveBrandValue("openreel-brand-name", e.target.value);
+                    updateBrand({ name: e.target.value });
                   }}
                 />
               </label>
@@ -277,16 +249,8 @@ export function WorkspaceGraphicsPanel({
                     label={t("Brand color {value}", { value: i + 1 })}
                     value={color}
                     onChange={(next) => {
-                      const updated = colors.map((c, j) =>
-                        i === j ? next : c,
-                      );
                       brandRevision.current += 1;
-                      setBrandConfigured(true);
-                      setColors(updated);
-                      saveBrandValue(
-                        "openreel-brand-colors",
-                        JSON.stringify(updated),
-                      );
+                      updateBrand({ colors: colors.map((c, j) => (i === j ? next : c)) });
                     }}
                   />
                 ))}
@@ -295,14 +259,13 @@ export function WorkspaceGraphicsPanel({
                 <Label htmlFor="brand-title-font" className="text-[11px] text-fg-muted">{t("Title font")}</Label>
                 <Select value={brandFont} onValueChange={family => {
                   brandRevision.current += 1;
-                  setBrandConfigured(true);
-                  setBrandFont(family);
-                  saveBrandValue("openreel-brand-font", family);
+                  updateBrand({ font: family });
                 }}>
                   <SelectTrigger id="brand-title-font" aria-label={t("Brand title font")} className="h-[30px] text-[12px]"><SelectValue /></SelectTrigger>
                   <SelectContent>{fonts.map(family => <SelectItem key={family} value={family}>{family}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
+              <BrandDetails />
               {brandConfigured && (
                 <div className="workspace-brand-summary">
                   <strong>{t("Apply your brand")}</strong>

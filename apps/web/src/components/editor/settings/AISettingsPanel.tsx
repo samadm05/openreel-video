@@ -3,6 +3,7 @@ import { Button, Label, Switch } from "@openreel/ui";
 import { useChatStore } from "../../../stores/chat-store";
 import { useSettingsStore } from "../../../stores/settings-store";
 import { AIConnectionPanel } from "./AIConnectionPanel";
+import { AssistantPreferences } from "./AssistantPreferences";
 import { useT } from "@openreel/i18n/react";
 
 export function AISettingsPanel() {
@@ -40,6 +41,7 @@ export function AISettingsPanel() {
           <Switch id={autoConfirmId} aria-describedby={`${autoConfirmId}-description`} checked={autoConfirm} disabled={busy} onCheckedChange={value => { if (!["running", "awaiting_confirm"].includes(useChatStore.getState().status)) setAutoConfirm(value); }} />
         </div>
       </div>
+      <AssistantPreferences disabled={busy} />
       <div className="flex justify-end border-t border-border pt-4">
         <Button onClick={closeSettings} type="button" aria-label={t("Done")} className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 px-2.5 text-[12px] bg-accent text-accent-fg hover:bg-accent/90">
           <span className="truncate">{t("Done")}</span>

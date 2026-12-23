@@ -21,6 +21,7 @@ vi.mock("../media-intelligence/beats", () => ({ analyzeBeats: vi.fn(async () => 
 import { useProjectStore } from "../../stores/project-store";
 import { getMediaIntelligenceStore } from "../../stores/media-intelligence-store";
 import { getSourceTranscriptStore } from "../../stores/source-transcript-store";
+import { useAssistantMemoryStore } from "../../stores/assistant-memory-store";
 import { EditingSession, ProposalDeclinedError } from "./editing-session";
 import { editingToolConfirmation, editingToolDefs, editingToolReadOnly, executeEditingTool } from "./editing-tools";
 
@@ -254,5 +255,19 @@ describe("chat tools that understand footage", () => {
     await expect(session.commitTransaction(txn, "AI edit")).rejects.toThrow(/project changed/);
     expect(project().name).toBe("Mine");
     expect(project().timeline.tracks.flatMap((t) => t.clips)).toEqual([]);
+  });
+
+  it("remembers a preference only through a question that shows its text, and forgets it again", async () => {
+    const memory = useAssistantMemoryStore.getState();
+    memory.clear();
+    const turn = start();
+    expect(editingToolConfirmation("remember_preference", { text: "No emoji", scope: "everywhere" })).toContain("“No emoji”");
+    const { preferenceId } = data<{ preferenceId: string }>(await run("remember_preference", { text: "No emoji", scope: "everywhere" }, turn.session));
+    expect(useAssistantMemoryStore.getState().items).toMatchObject([{ id: preferenceId, projectId: null, origin: "assistant" }]);
+    const secret = await run("remember_preference", { text: "The password is hunter22", scope: "project" }, turn.session);
+    expect(secret).toMatchObject({ ok: false });
+    data(await run("forget_preference", { preferenceId }, turn.session));
+    expect(useAssistantMemoryStore.getState().items).toEqual([]);
+    expect(await run("forget_preference", { preferenceId }, turn.session)).toMatchObject({ ok: false });
   });
 });

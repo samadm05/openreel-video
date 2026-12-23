@@ -184,7 +184,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   send: async (text: string) => {
     // First, so the guards and the state they protect below still run in one synchronous stretch.
-    const { runTurn, runExclusive, makeDirectBYOKClient, validateAIEndpoint, EditingSession, editingToolDefs, editingToolConfirmation, editingToolReadOnly, executeEditingTool, EDITING_SYSTEM } = await loadChatRuntime();
+    const { runTurn, runExclusive, makeDirectBYOKClient, validateAIEndpoint, EditingSession, editingToolDefs, editingToolConfirmation, editingToolReadOnly, executeEditingTool, assistantContext, EDITING_SYSTEM } = await loadChatRuntime();
     const trimmed = text.trim();
     if (!trimmed) return;
     const current = get();
@@ -335,9 +335,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
         host,
         llm,
         tools,
-        system: useSettingsStore.getState().agentFrameImages === false
-          ? EDITING_SYSTEM + " Images are disabled. Use numerical inspection results and never claim to see the frames."
-          : EDITING_SYSTEM,
+        system: EDITING_SYSTEM
+          + (useSettingsStore.getState().agentFrameImages === false ? " Images are disabled. Use numerical inspection results and never claim to see the frames." : "")
+          + assistantContext(useProjectStore.getState().project),
         messages: get().conversation,
         execute: executeEditingTool,
         readOnly: editingToolReadOnly,
