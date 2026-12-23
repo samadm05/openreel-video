@@ -57,6 +57,17 @@ describe("talking first cut", () => {
     const broll = planFirstCut([footage[0], ...pictures], brief({ pacing: "fast", targetDuration: 30 })).segments.filter((s) => s.layer === "overlay").sort((a, b) => a.start - b.start);
     expect(broll.slice(0, 2).map((s) => s.mediaId)).toEqual(["dirty", "clean"]);
   });
+  it("shows a cutaway while its subject is mentioned and says so", () => {
+    const pictures = [entry("street", 12, { mediaName: "street.mp4" }), entry("frames", 12, { mediaName: "C0042.mp4", analysis: analysis(12, { notes: [note(0, 12, "Wiping the sills with a cloth")] }) })];
+    const plan = planFirstCut([footage[0], ...pictures], brief({ targetDuration: 30 }));
+    const spoken = talk.transcript.words.find((w) => w.text.startsWith("sills"))!.start;
+    const line = plan.segments.find((s) => s.layer === "main" && s.sourceStart <= spoken && s.sourceEnd > spoken)!;
+    const cutaway = plan.segments.find((s) => s.mediaId === "frames")!;
+    const heard = line.start + spoken - line.sourceStart;
+    expect(cutaway.start).toBeLessThanOrEqual(heard + 0.4);
+    expect(cutaway.start + cutaway.duration).toBeGreaterThan(heard);
+    expect(cutaway.reason).toContain("as “sills” is said");
+  });
   it("gives a different opening for each variant", () => {
     const openings = [0, 1].map((variant) => planFirstCut(footage, brief({ variant })).segments[0].sourceStart);
     expect(new Set(openings).size).toBe(2);

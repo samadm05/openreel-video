@@ -1,4 +1,5 @@
 import type { Transcript } from "../captions/transcript";
+import { placeCutaways } from "./cutaways";
 import { activityShare, footageTerms, type FootageEntry } from "./footage-search";
 import { scoreSpeech, type SpeechSegment } from "./speech-scoring";
 import { clamp01, type ShotAnalysis } from "./types";
@@ -257,25 +258,22 @@ function planTalking(entries: readonly FootageEntry[], brief: FirstCutBrief, goa
     .sort((a, b) => a.round - b.round).map(({ window }) => window);
   const gap = CUTAWAY_AFTER[brief.pacing];
   const opens = Math.max(2.5, segments.find((s) => s.role !== "hook")?.start ?? 2.5) + 0.8;
-  const lasts = (window: ShotWindow) => Math.min(window.end - window.start, length);
-  const fitting: ShotWindow[] = [];
-  let at = opens;
-  for (const window of cutaways) {
-    if (at + lasts(window) > cursor - 1) break;
-    fitting.push(window);
-    at += lasts(window) + gap;
-  }
-  if (hasStory(fitting)) fitting.sort(storyOrder(true));
-  at = opens;
-  for (const window of fitting) {
-    const duration = lasts(window);
+  const words = segments.flatMap((segment) => entries[order.get(segment.mediaId)!].transcript!.words
+    .filter((w) => w.start >= segment.sourceStart && w.start < segment.sourceEnd)
+    .map((w) => ({ text: w.text, start: segment.start + w.start - segment.sourceStart })));
+  const staged = hasStory(cutaways);
+  const candidates = cutaways.map((window) => ({
+    duration: Math.min(window.end - window.start, length), terms: describeWindow(window.entry, window.start, window.end).terms,
+    source: window.entry.mediaId, rank: staged ? STAGE_RANK[window.stage] : 0,
+  }));
+  for (const { index, start, duration, said } of placeCutaways(candidates, words, { from: opens, to: cursor - 1, gap })) {
+    const window = cutaways[index];
     const image = window.entry.mediaType === "image";
     segments.push({
       mediaId: window.entry.mediaId, mediaType: image ? "image" : "video", sourceStart: image ? 0 : window.start,
-      sourceEnd: image ? duration : window.start + duration, start: at, duration, role: "broll", layer: "overlay", keepAudio: false,
-      reason: `Cutaway: ${describe(window, "broll").toLowerCase()}`,
+      sourceEnd: image ? duration : window.start + duration, start, duration, role: "broll", layer: "overlay", keepAudio: false,
+      reason: `Cutaway${said.length ? ` as “${said.slice(0, 3).join(", ")}” is said` : ""}: ${describe(window, "broll").toLowerCase()}`,
     });
-    at += duration + gap;
   }
   return segments;
 }
