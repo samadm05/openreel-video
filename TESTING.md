@@ -65,7 +65,7 @@ The three failures were transcript exports that fetch the ffmpeg core from `unpk
 | --- | --- |
 | Typecheck, lint, translations, production build | Pass. Lint reports warnings only |
 | Unit tests | core 7208, web 3673, desktop 822, agent 729, image 82, studio 69, image-core 60, collab 44, fxpkg 39, cloud 27, i18n 26, agent-runner 21, creation 7. All passed; 344 skipped by their own conditions, as before |
-| End-to-end, existing tests | 71 passed, 1 skipped. Three of them, the transcript exports, need the dev server as noted above |
+| End-to-end, existing tests | 73 passed, 1 skipped. Three of them, the transcript exports, need the dev server as noted above |
 | End-to-end, new tests | `agent-review`, `create-first-cut` (2), `caption-animation-parity`, `create-people-framing`: all passed |
 
 The 30-second ad was exported in full: 1080×1920 H.264 with AAC sound. At four moments the preview and the exported file differ by less than 5 out of 255 on average.
