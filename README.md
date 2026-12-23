@@ -45,6 +45,16 @@ On mobile, get OpenReel Video for [iPhone](https://apps.apple.com/app/openreel-v
 
 ---
 
+## In this fork
+
+This repository builds AI-assisted editing on top of OpenReel. **Create** in the left rail turns raw clips into an editable first cut, ad versions or shorts, on your device and without an account. The assistant can do the same from a request in plain words, with your own model and a review step before anything changes.
+
+- [FEATURES.md](FEATURES.md): what works, and how that was checked
+- [ROADMAP.md](ROADMAP.md): what comes next
+- [ARCHITECTURE.md](ARCHITECTURE.md), [AI_TOOLS.md](AI_TOOLS.md), [TESTING.md](TESTING.md), [CHANGELOG.md](CHANGELOG.md)
+
+---
+
 ## Features
 
 ### Video Editing

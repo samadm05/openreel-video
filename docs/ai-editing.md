@@ -12,7 +12,11 @@ Requests go directly to the chosen endpoint, with redirects rejected and no appl
 
 The closed, validated catalog supports media and timeline inspection, tracks, adding/removing/moving/trimming/splitting clips, speed/reverse/pitch correction, transforms/crop/opacity, volume/fades, built-in video and audio effects, text and supplied subtitles, keyframes, transitions, markers, project settings, reusable presets, preview inspection, and opening the existing export dialog. IDs identify individual elements. Tracks composite from the first track on top to the last underneath.
 
+The catalog also understands footage: it can look at raw clips, transcribe speech on this device, search, caption, cut pauses, and build a first cut or shorts. See [AI_TOOLS.md](../AI_TOOLS.md). Transcription asks first when it would download a speech model. The same first cuts are available without a model in the **Create** panel.
+
 Each turn uses the existing agent loop and core action executor on an isolated draft. A successful turn commits one snapshot through the existing history. Preview, title/effects/transition engines synchronize before React sees that snapshot. **Undo last AI turn** only operates if that turn is still the latest action; ordinary undo/redo remains available. Rejected transition preflight checks can be corrected in the same turn by explicitly referencing the failed call; every pending failure must be repaired before commit. Unresolved or fatal tool failures, cancellation, truncated replies, budgets, or intervening user changes discard the draft. Cancelled or failed conversations are cleared from the next model request so pending changes cannot be mistaken for committed state.
+
+Choose how much the assistant asks with the menu under the message box: ask before deleting, **Review first** (see every change and a picture, then apply or discard), automatic, or plan only. Your brand kit and the preferences listed in **Settings → AI Editor** are sent with each request.
 
 ## Share edits
 
@@ -24,7 +28,7 @@ Workspace AI tools, portable edit v3 and preset v2 use normalized brightness `va
 
 Built-in Filter Presets retain their identity and intensity in saved projects and shared files, including at 0%. Applying or clearing a filter is one undo step. Intensity interpolates from neutral values to the authored look; it preserves independent effects, their order and disabled states. The display follows Undo/Redo and reopening the panel. Locked tracks and audio clips cannot be changed through this video-filter workflow.
 
-Portable JSON currently covers media clips, text, supplied captions, markers, numeric built-in effects, and transitions. Projects using graphics, SVG/stickers, masks, adjustment layers, nested/multicam/motion/creation scenes, or unsupported properties must use the ordinary project format; portable export rejects those instead of silently dropping them. AI editing preserves existing unsupported project data, but its catalog does not expose arbitrary scripts, shaders, URL media, automatic transcription, or generative-media services. `open_export` opens local settings; encoding starts when the user chooses **Start Export**.
+Portable JSON currently covers media clips, text, supplied captions, markers, numeric built-in effects, and transitions. Projects using graphics, SVG/stickers, masks, adjustment layers, nested/multicam/motion/creation scenes, or unsupported properties must use the ordinary project format; portable export rejects those instead of silently dropping them. AI editing preserves existing unsupported project data, but its catalog does not expose arbitrary scripts, shaders, URL media, or generative-media services. `open_export` opens local settings; encoding starts when the user chooses **Start Export**.
 
 ## Verification
 

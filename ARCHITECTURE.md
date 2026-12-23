@@ -1,0 +1,80 @@
+# Architecture
+
+How this repository is actually put together, and the decisions this fork added. For contributor conventions see [CONTRIBUTING.md](CONTRIBUTING.md); for limits found by review see [docs/known-limitations.md](docs/known-limitations.md).
+
+## Packages
+
+pnpm workspace, TypeScript throughout.
+
+| Path | What it holds |
+| --- | --- |
+| `packages/core` | The editing engine, with no UI: project model (`types`), actions and history (`actions`), sequences (`timeline`), video, audio, text, graphics, captions, export, storage, and media intelligence (`intelligence`, added by this fork). |
+| `packages/agent` | Tool registry, validation, confirmation policy and the agent loop. Used by desktop MCP and the headless runner. |
+| `packages/agent-runner` | Headless command line editing of a stored project. |
+| `packages/ui`, `packages/i18n` | Shared controls; six locales with a completeness check. |
+| `packages/collab`, `creation-*`, `fxpkg`, `image-core` | Collaboration, 3D and motion scenes, effect packages, photo editing. |
+| `apps/web` | The editor (React 19, Zustand 4, Vite 5). `stores` hold state, `services` hold commands, `components/editor` holds the interface. |
+| `apps/desktop` | Electron shell with native decode, ffmpeg and the local MCP server. |
+| `apps/cloud`, `apps/studio`, `apps/image` | Optional services, a marketing studio and a photo editor. |
+
+## One project, one way to change it
+
+`Project` in `packages/core/src/types/project.ts` is the only model. Every change goes through `ActionExecutor`, which validates it, applies it and records an inverse. Whole-project results use one action, `project/applyEditSnapshot`, so a large change is still a single undo step.
+
+People, the in-app assistant, desktop MCP, the headless runner and the Create panel all end in that executor. Do not add a second timeline state or a second command path.
+
+A project holds several **sequences** (`packages/core/src/timeline/sequences.ts`). `project.timeline` is a mirror of the active one. Ad versions and shorts are ordinary sequences, which is what makes each one independently editable and exportable.
+
+## The in-app assistant
+
+`stores/chat-store.ts` runs `runTurn` from `packages/agent` with the tools in `services/agent/editing-tools.ts`.
+
+1. Each turn works on an isolated draft (`EditingSession`). The project is untouched until the turn succeeds.
+2. Tool arguments are checked against closed schemas. Unknown fields, ids and ranges come back as structured errors that the model can act on.
+3. On success the draft is committed as one snapshot. A failure, a cancellation, a used-up budget or an edit made by the user in the meantime discards it.
+4. With **Review first**, the finished draft becomes a proposal with a list of changes and a rendered picture. Nothing is committed until the user applies it.
+
+Approval modes: ask before deleting, review first, automatic, plan only. A tool can also demand a question of its own, whatever the mode: transcription that would download a model, and saving a preference.
+
+Keys go from the browser to the provider the user chose. They are held in memory, or in the OS keychain on desktop if the user opts in.
+
+`services/agent/assistant-context.ts` adds the active brand kit and saved preferences to the system prompt. Footage names, transcripts and descriptions reach the model only as tool results, and the prompt tells it to treat them as data.
+
+## Media intelligence
+
+`packages/core/src/intelligence` is pure code that works on numbers and text: frame measurements, shot boundaries, sound activity, speech scoring, search, first-cut planning, building, and a plain-language project diff. `apps/web/src/services/media-intelligence` supplies the pixels and samples by decoding on the device.
+
+- Results are in **source seconds**, so they stay valid however a clip is cut.
+- They are cached in IndexedDB by content hash and `MEDIA_ANALYSIS_VERSION`. Renaming or duplicating a file does not repeat the work.
+- Transcripts live in the existing source-transcript store. There is no second transcript format.
+- Search matches words, simple word forms and measured properties such as dark or still. It is not semantic and says so.
+- Picture content is only known if a vision model described it (`describe_footage`) or the user did.
+
+## First cuts
+
+`planFirstCut` (planning) and `buildFirstCut` (project data) are separate on purpose: a plan can be tested and explained without a project, and every chosen piece carries a reason.
+
+- With speech: score sentences, drop abandoned takes and fillers, open on the strongest line, keep the rest in spoken order, show other shots over the words that mention them, and over long stretches (`cutaways.ts`).
+- Without speech: score shots, spread the cut across the clips, snap to beats when the music has a clear one.
+- When clips are named or described as before and after, the problem is shown before the result.
+- An empty sequence is filled in place. Otherwise each cut gets a new sequence, so existing work is never replaced.
+- When the frame crops the footage, the cut is planned first, people are looked for only in the chosen moments, and the cut is then built with those crops (`framing.ts`, `people-framing.ts`). A steady crop is an ordinary clip position; a camera move is position keyframes. The source is never cropped.
+- Too little usable footage gives a shorter cut and a notice, never padding.
+
+The Create panel (`services/first-cut/create-cut.ts`) and the assistant's `create_first_cut`, `build_sequence` and `create_shorts` tools share this code. The panel needs no connected model.
+
+## Stored outside the project
+
+| Key | Contents |
+| --- | --- |
+| `openreel-brand-kits` | Brand kits. The older `openreel-brand-name`, `-colors` and `-font` keys are kept in step with the active kit. |
+| `openreel-assistant-preferences` | What the assistant remembers. Refuses text that looks like a key or password. |
+| IndexedDB | Projects, media, transcripts, analyses. |
+
+## Decisions
+
+- **Reuse sequences for versions.** Separate projects would have duplicated media and lost shared undo.
+- **Exact ranges by default.** When a model picks source ranges they are used as given. Padding them leaked a frame of the neighbouring shot.
+- **One drawing path for captions.** Preview and export both call `drawCaption` with the time, so a caption animation cannot exist in only one of them.
+- **Prepare first, then edit.** Analysis and transcription can take minutes and change nothing. The edit is planned afterwards against the project as it is at that moment.
+- **No engagement predictions.** Scores rank passages against each other and are described that way.

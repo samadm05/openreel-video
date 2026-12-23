@@ -50,6 +50,7 @@ A text-only OpenAI-compatible model can chat, but cannot control the editor.
 
 - **Confirm gate** — destructive or expensive actions (delete, remove, export,
   AI jobs) pause for your approval by default.
+- **Review first** — the whole edit waits as one proposal, with a list of changes and a picture. Apply or discard it.
 - **Auto-approve** (shield icon) — run destructive actions without prompting.
 - **Dry-run** (flask icon) — plan the tool calls without applying any mutation.
 - **Undo this turn** — reverts an entire AI turn as one history entry.
