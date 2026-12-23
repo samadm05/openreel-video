@@ -23,8 +23,8 @@ export function ChatComposer({ text, onTextChange: setText }: { text: string; on
     if (!value || busy || !connected) return;
     const before = useChatStore.getState().messages;
     setText("");
-    void send(value);
-    if (useChatStore.getState().messages === before) setText(current => current || value);
+    // A refused request adds no message: give the text back. send() loads its runtime first, so wait for it.
+    void Promise.resolve(send(value)).then(() => { if (useChatStore.getState().messages === before) setText(current => current || value); });
   }, [text, busy, connected, send, setText]);
 
   const onKeyDown = useCallback(

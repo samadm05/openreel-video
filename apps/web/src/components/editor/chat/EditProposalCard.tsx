@@ -25,7 +25,6 @@ export function EditProposalCard({ proposal }: { proposal: EditProposal }): JSX.
   }, [proposal, side, loaded]);
   const image = frames[side];
   const { before, after } = diff;
-  const size = (value: typeof before) => `${value.width}×${value.height}`;
   return (
     <section aria-label={t("Proposed edits")} data-testid="edit-proposal" className="rounded-lg border border-border bg-bg-2 p-2.5 text-[12px]">
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -35,8 +34,8 @@ export function EditProposalCard({ proposal }: { proposal: EditProposal }): JSX.
           <ToggleGroupItem value="after" className="h-6 px-2 text-[11px]">{t("After")}</ToggleGroupItem>
         </ToggleGroup>
       </div>
-      <div className="mb-2 grid min-h-20 place-items-center overflow-hidden rounded bg-bg-0 text-[11px] text-fg-muted">
-        {image ? <img src={image} alt={side === "after" ? t("Frames after the edits") : t("Frames before the edits")} className="max-h-72 w-full object-contain" />
+      <div className="mb-2 grid h-36 place-items-center overflow-hidden rounded bg-bg-0 text-[11px] text-fg-muted">
+        {image ? <img src={image} alt={side === "after" ? t("Frames after the edits") : t("Frames before the edits")} className="h-36 w-full object-contain" />
           : <span className="p-3">{!loaded ? t("Rendering frames…") : t("There is no picture to show here.")}</span>}
       </div>
       <ul className="mb-2 list-disc space-y-0.5 pl-4 leading-5 text-fg-2">
@@ -46,7 +45,6 @@ export function EditProposalCard({ proposal }: { proposal: EditProposal }): JSX.
       </ul>
       <p className="mb-2.5 text-[11px] tabular-nums text-fg-muted">
         {t("Length {before} s → {after} s", { before: before.duration.toFixed(1), after: after.duration.toFixed(1) })}
-        {size(before) !== size(after) && ` · ${size(before)} → ${size(after)}`}
       </p>
       <div className="flex items-center gap-1.5">
         <Button type="button" size="sm" onClick={() => resolveProposal(true)} className="h-7 rounded-md bg-accent px-2.5 text-[11px] font-medium text-accent-fg hover:bg-accent/90">{t("Apply edits")}</Button>

@@ -162,7 +162,7 @@ export function makeShorts(project: Project, entries: readonly FootageEntry[], r
   const shorts: MadeShort[] = [];
   for (const pick of picks) {
     const ranges = pick.segments.flatMap((segment) => segment.ranges);
-    const plan = planFromRanges(project, ranges.map((range) => ({ mediaId: pick.mediaId, start: range.start, end: range.end, reason: pick.title })), []);
+    const plan = planFromRanges(project, ranges.map((range) => ({ mediaId: pick.mediaId, start: range.start, end: range.end, reason: pick.title })), [], BREATH);
     const built = buildFirstCut(current, plan, finishOptions(current, request, pick.title, words));
     current = built.project;
     shorts.push({ ...made(built, plan), title: pick.title, reasons: pick.reasons, mediaId: pick.mediaId, sourceStart: pick.start, sourceEnd: pick.end });
@@ -173,11 +173,17 @@ export function makeShorts(project: Project, entries: readonly FootageEntry[], r
 export interface CutRange { readonly mediaId: string; readonly start: number; readonly end: number; readonly keepAudio?: boolean; readonly overlayAt?: number; readonly reason?: string }
 export interface CutTitle { readonly text: string; readonly at: number; readonly duration: number; readonly kind?: "hook" | "cta" }
 
-/** A plan from explicit source ranges: played one after another, with optional cutaways placed over them. */
-export function planFromRanges(project: Project, ranges: readonly CutRange[], titles: readonly CutTitle[]): FirstCutPlan {
+/** Room left around a spoken range, so a word is not clipped at the cut. */
+const BREATH = 0.04;
+
+/**
+ * A plan from explicit source ranges: played one after another, with optional cutaways placed over them. Ranges are used
+ * exactly as given unless `breath` asks for room around them, which only suits ranges measured from words: around a
+ * shot it would show a frame of the neighbouring one.
+ */
+export function planFromRanges(project: Project, ranges: readonly CutRange[], titles: readonly CutTitle[], breath = 0): FirstCutPlan {
   const media = new Map(project.mediaLibrary.items.map((item) => [item.id, item]));
   const segments: FirstCutSegment[] = [];
-  const PAD = 0.04;
   let at = 0;
   for (const [index, range] of ranges.entries()) {
     const item = media.get(range.mediaId);
@@ -187,8 +193,8 @@ export function planFromRanges(project: Project, ranges: readonly CutRange[], ti
     if (range.start >= length || range.end > length + 0.1) throw new Error(`Range ${index + 1} ends after ${item.name} (${length.toFixed(2)} s).`);
     const overlay = range.overlayAt !== undefined;
     const spoken = !overlay && item.type === "video" && range.keepAudio !== false;
-    const sourceStart = item.type === "image" ? 0 : Math.max(0, range.start - (spoken ? PAD : 0));
-    const sourceEnd = item.type === "image" ? range.end - range.start : Math.min(length, range.end + (spoken ? PAD : 0));
+    const sourceStart = item.type === "image" ? 0 : Math.max(0, range.start - (spoken ? breath : 0));
+    const sourceEnd = item.type === "image" ? range.end - range.start : Math.min(length, range.end + (spoken ? breath : 0));
     const duration = sourceEnd - sourceStart;
     segments.push({
       mediaId: item.id, mediaType: item.type, sourceStart, sourceEnd, start: overlay ? range.overlayAt! : at, duration,

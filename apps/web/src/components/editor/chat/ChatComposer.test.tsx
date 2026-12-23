@@ -1,5 +1,6 @@
 import "../../../test/install-local-storage-mock";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatComposer } from "./ChatComposer";
 import { useChatStore } from "../../../stores/chat-store";
@@ -49,5 +50,17 @@ describe("ChatComposer connection state", () => {
     expect(sendButton).toHaveAttribute("title", "Send");
     fireEvent.keyDown(screen.getByLabelText("AI edit request"), { key: "Enter" });
     expect(send).toHaveBeenCalledWith("Add captions");
+  });
+  it.each([["accepted", ""], ["refused", "Add captions"]])("a request that is %s leaves %j in the box, even though sending loads its runtime first", async (outcome, left) => {
+    connect(true);
+    const send = vi.fn(async () => {
+      await Promise.resolve();
+      if (outcome === "accepted") useChatStore.setState({ messages: [{ id: "m", role: "user", text: "Add captions", toolCalls: [], createdAt: 1 }] } as never);
+    });
+    useChatStore.setState({ send } as never);
+    const Box = () => { const [text, setText] = useState("Add captions"); return <ChatComposer text={text} onTextChange={setText} />; };
+    render(<Box />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Send" })); });
+    expect(screen.getByLabelText("AI edit request")).toHaveValue(left);
   });
 });
