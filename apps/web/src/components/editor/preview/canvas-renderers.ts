@@ -16,8 +16,6 @@ import {
   type SVGClip,
   type StickerClip,
   type Subtitle,
-  renderAnimatedCaption,
-  type WordSegment,
   getBackgroundRemovalEngine,
   AnimationEngine,
   type Keyframe,
@@ -32,19 +30,11 @@ import {
   applyInputTransformToBitmap,
   drawShapePathCentered,
 } from "@openreel/core";
-import type { SubtitleStyle } from "@openreel/core";
 import { applyObjectRemovalToBitmap, clipHasObjectRemoval } from "@openreel/core/video/content-aware-fill/apply";
 import { drawOverlayLayerWithBlend, overlayBlendAlpha, clipHasWarp, applyWarpStabilizer, getSpeedEngine, type BlendMode } from "@openreel/core";
 import { samplePositionPath } from "@openreel/core/animation/spatial-path";
 import { displayLayoutWidth, normalizeSequencePar, withDisplaySpace } from "@openreel/core/video/sequence-par";
-import {
-  DEFAULT_CAPTION_FONT_SIZE,
-  captionFont,
-  drawCaption,
-  drawCaptionText,
-  fillCaptionBox,
-  layoutCaption,
-} from "@openreel/core/captions/caption-layout";
+import { drawCaption } from "@openreel/core/captions/caption-layout";
 import type * as THREE from "three";
 
 type GraphicClipUnion = ShapeClip | SVGClip | StickerClip;
@@ -1543,130 +1533,8 @@ export const renderSubtitleToCanvas = (
   currentTime?: number,
 ): void => {
   withDisplaySpace(ctx, storedWidth, previewSequencePar, (canvasWidth) => {
-    renderSubtitleInDisplaySpace(ctx, subtitle, canvasWidth, canvasHeight, currentTime);
+    drawCaption(ctx, subtitle, canvasWidth, canvasHeight, currentTime ?? subtitle.startTime);
   });
-};
-
-const renderSubtitleInDisplaySpace = (
-  ctx: CanvasRenderingContext2D,
-  subtitle: Subtitle,
-  canvasWidth: number,
-  canvasHeight: number,
-  currentTime?: number,
-): void => {
-  const { text, animationStyle, words } = subtitle;
-  if (!text || text.trim().length === 0) return;
-
-  const hasAnimation =
-    animationStyle && animationStyle !== "none" && words && words.length > 0;
-  const time = currentTime ?? subtitle.startTime;
-
-  if (hasAnimation) {
-    renderAnimatedSubtitle(ctx, subtitle, canvasWidth, canvasHeight, time);
-  } else {
-    renderStaticSubtitle(ctx, subtitle, canvasWidth, canvasHeight);
-  }
-};
-
-const renderStaticSubtitle = (
-  ctx: CanvasRenderingContext2D,
-  subtitle: Subtitle,
-  canvasWidth: number,
-  canvasHeight: number,
-): void => {
-  // Same drawing path as the export renderer.
-  drawCaption(ctx, subtitle, canvasWidth, canvasHeight);
-};
-
-const renderAnimatedSubtitle = (
-  ctx: CanvasRenderingContext2D,
-  subtitle: Subtitle,
-  canvasWidth: number,
-  canvasHeight: number,
-  currentTime: number,
-): void => {
-  const frame = renderAnimatedCaption(subtitle, currentTime);
-
-  if (!frame.visible || frame.segments.length === 0) {
-    return;
-  }
-
-  ctx.save();
-
-  const style: Partial<SubtitleStyle> = subtitle.style ?? {};
-  const fontSize = style.fontSize || DEFAULT_CAPTION_FONT_SIZE;
-  const fontFamily = style.fontFamily || "Inter";
-  const baseColor = style.color || "#ffffff";
-
-  ctx.font = captionFont(fontSize, fontFamily);
-  ctx.textBaseline = "middle";
-  ctx.textAlign = "left";
-
-  // Same layout as the export renderer (placement, wrapping, safe margin, cue
-  // settings); only the per-word animation is drawn here.
-  const layout = layoutCaption(
-    subtitle,
-    canvasWidth,
-    canvasHeight,
-    (t) => ctx.measureText(t).width,
-    frame.segments.map((s) => s.text).join(" "),
-  );
-  layout.boxes.forEach((box) => fillCaptionBox(ctx, box, style));
-
-  let segmentIndex = 0;
-  for (const line of layout.lines) {
-    let xOffset = line.x;
-    const wordCount = line.text.split(" ").length;
-    const lineSegments = frame.segments.slice(segmentIndex, segmentIndex + wordCount);
-    segmentIndex += wordCount;
-    for (const segment of lineSegments) {
-      const segmentWidth = ctx.measureText(segment.text + " ").width;
-
-      ctx.save();
-      ctx.globalAlpha = segment.opacity;
-
-      const centerX = xOffset + ctx.measureText(segment.text).width / 2;
-      const centerY = line.y + segment.offsetY;
-
-      ctx.translate(centerX, centerY);
-      ctx.scale(segment.scale, segment.scale);
-      ctx.translate(-centerX, -centerY);
-
-      const segmentColor = getSegmentColor(segment, baseColor, style.highlightColor);
-      drawCaptionText(ctx, segment.text, xOffset, centerY, segmentColor, style);
-
-      ctx.restore();
-      xOffset += segmentWidth;
-    }
-  }
-
-  ctx.restore();
-};
-
-const getSegmentColor = (
-  segment: WordSegment,
-  baseColor: string,
-  highlightColor?: string,
-): string => {
-  if (segment.color) {
-    if (segment.color.startsWith("linear-gradient")) {
-      return highlightColor || "#ffff00";
-    }
-    if (segment.color === "transparent") {
-      return "rgba(0,0,0,0)";
-    }
-    return segment.color;
-  }
-
-  switch (segment.style) {
-    case "highlighted":
-    case "active":
-      return highlightColor || "#ffff00";
-    case "hidden":
-      return "rgba(0,0,0,0)";
-    default:
-      return baseColor;
-  }
 };
 
 export const drawFrameWithTransform = (

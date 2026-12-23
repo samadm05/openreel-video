@@ -1681,7 +1681,7 @@ export class VideoEngine {
     });
 
     for (const subtitle of activeSubtitles) {
-      this.renderSubtitleToCanvasCtx(ctx, subtitle, width, height);
+      this.renderSubtitleToCanvasCtx(ctx, subtitle, width, height, time);
     }
 
     const burnInOverlay = timecodeBurnInOverlay(project, options.timecodeBurnIn, time);
@@ -2880,9 +2880,10 @@ export class VideoEngine {
     subtitle: Subtitle,
     canvasWidth: number,
     canvasHeight: number,
+    time: number,
   ): void {
     withDisplaySpace(ctx, canvasWidth, this.sequencePixelAspect, (layoutWidth) => {
-      drawCaption(ctx, subtitle, layoutWidth, canvasHeight);
+      drawCaption(ctx, subtitle, layoutWidth, canvasHeight, time);
     });
   }
 

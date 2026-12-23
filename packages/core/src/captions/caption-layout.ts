@@ -1,4 +1,5 @@
 import type { CueSettings, Subtitle, SubtitleStyle } from "../types/timeline";
+import { renderAnimatedCaption, type WordSegment } from "../text/caption-animation-renderer";
 
 /**
  * One layout for burned-in captions, shared by the preview canvas and the
@@ -211,17 +212,52 @@ export function drawCaptionText(
   ctx.restore();
 }
 
-/** Draw a whole cue (export path). */
-export function drawCaption(ctx: Ctx2D, subtitle: Subtitle, canvasWidth: number, canvasHeight: number): void {
+const segmentColor = (segment: WordSegment, style: Partial<SubtitleStyle>): string => {
+  if (segment.color === "transparent" || segment.style === "hidden") return "rgba(0,0,0,0)";
+  // A canvas fill cannot take a CSS gradient: the word being sung is drawn in the highlight colour.
+  if (segment.color && !segment.color.startsWith("linear-gradient")) return segment.color;
+  return segment.color || segment.style === "highlighted" || segment.style === "active" ? style.highlightColor || "#ffff00" : style.color || "#ffffff";
+};
+
+/**
+ * Draw a cue. The preview and the export both end here, so what is previewed is what is rendered. With `time`
+ * (sequence seconds) a cue that has an animation style and word timings is drawn as it looks at that moment.
+ */
+export function drawCaption(ctx: Ctx2D, subtitle: Subtitle, canvasWidth: number, canvasHeight: number, time?: number): void {
   if (!subtitle.text || subtitle.text.trim().length === 0) return;
   const style: Partial<SubtitleStyle> = subtitle.style ?? {};
+  const animated = time !== undefined && !!subtitle.animationStyle && subtitle.animationStyle !== "none" && !!subtitle.words?.length;
+  const frame = animated ? renderAnimatedCaption(subtitle, time) : null;
+  if (frame && (!frame.visible || !frame.segments.length)) return;
   const fontSize = style.fontSize || DEFAULT_CAPTION_FONT_SIZE;
   ctx.save();
   ctx.font = captionFont(fontSize, style.fontFamily);
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  const layout = layoutCaption(subtitle, canvasWidth, canvasHeight, (t) => ctx.measureText(t).width);
+  const layout = layoutCaption(subtitle, canvasWidth, canvasHeight, (t) => ctx.measureText(t).width, frame?.segments.map((s) => s.text).join(" "));
   layout.boxes.forEach((box) => fillCaptionBox(ctx, box, style));
-  layout.lines.forEach((line) => drawCaptionText(ctx, line.text, line.x, line.y, style.color || "#ffffff", style));
+  if (!frame) {
+    layout.lines.forEach((line) => drawCaptionText(ctx, line.text, line.x, line.y, style.color || "#ffffff", style));
+    ctx.restore();
+    return;
+  }
+  let next = 0;
+  for (const line of layout.lines) {
+    let x = line.x;
+    const count = line.text.split(" ").length;
+    for (const segment of frame.segments.slice(next, next + count)) {
+      const centerX = x + ctx.measureText(segment.text).width / 2;
+      const centerY = line.y + segment.offsetY;
+      ctx.save();
+      ctx.globalAlpha *= segment.opacity;
+      ctx.translate(centerX, centerY);
+      ctx.scale(segment.scale, segment.scale);
+      ctx.translate(-centerX, -centerY);
+      drawCaptionText(ctx, segment.text, x, centerY, segmentColor(segment, style), style);
+      ctx.restore();
+      x += ctx.measureText(`${segment.text} `).width;
+    }
+    next += count;
+  }
   ctx.restore();
 }
