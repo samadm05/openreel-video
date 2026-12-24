@@ -206,13 +206,16 @@ export function withRetry(send: LLMSend, opts: RetryOptions = {}): LLMSend {
   };
 }
 
+/** Providers refuse an assistant message with neither text nor a tool call, which some models return as an answer. */
+const hasContent = (m: LoopMessage): boolean => m.role !== "assistant" || !!m.content || m.toolUses.length > 0;
+
 // ---- Anthropic --------------------------------------------------------------
 export function buildAnthropicBody(
   input: LLMTurnInput,
   model: string,
   maxTokens: number,
 ): unknown {
-  const messages = input.messages.map((m) => {
+  const messages = input.messages.filter(hasContent).map((m) => {
     if (m.role === "user") {
       return { role: "user", content: [{ type: "text", text: m.content }] };
     }
@@ -237,8 +240,11 @@ export function buildAnthropicBody(
   return {
     model,
     max_tokens: maxTokens,
-    ...(input.system ? { system: input.system } : {}),
-    messages,
+    // The tools and instructions are long and the same in every step, so they are read from the provider's cache.
+    ...(input.system ? { system: [{ type: "text", text: input.system, cache_control: { type: "ephemeral" } }] } : {}),
+    messages: messages.map((message, i) => i < messages.length - 1 ? message : {
+      ...message, content: message.content.map((block, j) => j < message.content.length - 1 ? block : { ...(block as object), cache_control: { type: "ephemeral" } }),
+    }),
     tools: input.tools,
   };
 }
@@ -304,7 +310,7 @@ export function buildOpenAIBody(
 ): unknown {
   const messages: unknown[] = [];
   if (input.system) messages.push({ role: "system", content: input.system });
-  for (const m of input.messages) {
+  for (const m of input.messages.filter(hasContent)) {
     if (m.role === "user") {
       messages.push({ role: "user", content: m.content });
     } else if (m.role === "assistant") {

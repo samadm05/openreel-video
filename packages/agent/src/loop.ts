@@ -51,7 +51,12 @@ export interface RunTurnResult {
   readonly stoppedReason: StopReason;
   readonly committed: boolean;
   readonly usage: LLMUsage;
+  /** Edits that were turned down and that the model finished without, by tool name. Tell the user. */
+  readonly skipped?: string[];
 }
+
+/** An atomic turn gives up after this many turned-down calls, so a confused model cannot go round in circles. */
+const MAX_REJECTED_CALLS = 8;
 
 const isReadOnly = (name: string): boolean => getTool(name)?.readOnly ?? false;
 
@@ -123,6 +128,10 @@ export async function runTurn(input: RunTurnInput): Promise<RunTurnResult> {
   let txn: TxnHandle | undefined;
   const pendingCorrections = new Map<string, { call: ToolCall; result: ToolResult; previousCallIds: string[] }>();
   let correctionAttempts = 0;
+  /** Calls that were turned down without changing anything, until the same tool succeeds in a later step. */
+  const rejected: { call: ToolCall; step: number; edit: boolean; why: string }[] = [];
+  let rejections = 0;
+  let reminded = false;
   const checkCancelled = (): void => { if (input.signal?.aborted) throw new DOMException("Edit cancelled; pending changes were discarded.", "AbortError"); };
   const commit = async (): Promise<void> => {
     checkCancelled();
@@ -163,6 +172,13 @@ export async function runTurn(input: RunTurnInput): Promise<RunTurnResult> {
 
       if (response.toolUses.length === 0) {
         messages.push({ role: "assistant", content: response.text, toolUses: [] });
+        const skipped = [...new Set(rejected.filter((r) => r.edit).map((r) => r.call.name))];
+        if (skipped.length && !reminded && step < maxSteps - 1) {
+          reminded = true;
+          const reasons = rejected.filter((r) => r.edit).map((r) => `- ${r.call.name}: ${r.why}`).join("\n");
+          messages.push({ role: "user", content: `The request is not finished. These calls were turned down and changed nothing:\n${reasons}\nMake the corrected calls now. Answer without them only if they are no longer needed or cannot work, and then say what was not done.` });
+          continue;
+        }
         await commit();
         emit({ type: "turn_complete", text: response.text });
         return {
@@ -172,6 +188,7 @@ export async function runTurn(input: RunTurnInput): Promise<RunTurnResult> {
           stoppedReason: response.stopReason === "max_tokens" ? "budget" : "end_turn",
           committed: true,
           usage,
+          ...(skipped.length ? { skipped } : {}),
         };
       }
 
@@ -270,10 +287,20 @@ export async function runTurn(input: RunTurnInput): Promise<RunTurnResult> {
           pendingCorrections.set(call.id, { call, result, previousCallIds: correction ? [...correction.previousCallIds, correction.call.id] : [] });
         }
         emit({ type: "tool_result", call, result });
-        if (input.atomic && !result.ok && !pendingCorrections.has(call.id)) throw new Error(`${call.name}: ${result.error?.message ?? result.summary}. Pending changes were discarded.`);
+        const turnedDown = !!input.atomic && !result.ok && !!result.error?.unchanged && !pendingCorrections.has(call.id) && rejections < MAX_REJECTED_CALLS;
+        if (turnedDown) {
+          rejections++;
+          rejected.push({ call, step, edit: !(input.readOnly ?? isReadOnly)(call.name), why: (result.error?.message ?? result.summary).slice(0, 600) });
+        }
+        if (input.atomic && !result.ok && !turnedDown && !pendingCorrections.has(call.id)) throw new Error(`${call.name}: ${result.error?.message ?? result.summary}. Pending changes were discarded.`);
         if (input.atomic && result.ok && correction && typeof retryOf === "string") {
           pendingCorrections.delete(retryOf);
           emit({ type: "tool_recovered", callIds: [...correction.previousCallIds, correction.call.id], repairedBy: call.id });
+        }
+        if (result.ok) {
+          // A success in the same step was asked for before the model saw the rejection, so it repairs nothing.
+          const repaired = rejected.findIndex((r) => r.call.name === call.name && r.step < step);
+          if (repaired >= 0) emit({ type: "tool_recovered", callIds: [rejected.splice(repaired, 1)[0].call.id], repairedBy: call.id });
         }
         results.push({
           toolUseId: call.id,

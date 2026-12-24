@@ -109,6 +109,53 @@ describe("runTurn", () => {
     if (kind === "wrong-reference" || kind === "wrong-tool") expect(execute).toHaveBeenCalledTimes(2);
   });
 
+  describe("calls that were turned down without changing anything", () => {
+    const refused = { ok: false as const, summary: "Edit rejected", error: { code: "INVALID_EDIT", message: "Clip not found", unchanged: true } };
+    const use = (id: string, name: string, input = {}): LLMResponse => ({ text: "", stopReason: "tool_use", toolUses: [{ id, name, input }] });
+    const done = (text: string): LLMResponse => ({ text, stopReason: "end_turn", toolUses: [] });
+    const run = async (script: LLMResponse[], good: (args: Record<string, unknown>) => boolean) => {
+      const host = new HeadlessHost(makeProjectWithClip());
+      const events: AgentEvent[] = [];
+      const result = await runTurn({ host, llm: new MockLLMClient(script), tools, messages: userMsg("edit"), atomic: true, onEvent: (e) => events.push(e),
+        execute: async (name, args, h) => name === "add_marker" ? executeTool(name, args, h) : good(args) ? { ok: true, summary: "Applied" } : refused });
+      return { host, result, events, markers: host.getProject().timeline.markers.length };
+    };
+    const marker = use("marker", "add_marker", { time: 1, label: "Kept", color: "#fff" });
+
+    it("go back to the model, which corrects them without any special reference", async () => {
+      const { result, events, markers } = await run([marker, use("bad", "split_clip"), use("good", "split_clip", { clipId: "c" }), done("Split.")], (args) => "clipId" in args);
+      expect(result).toMatchObject({ committed: true, text: "Split." });
+      expect(result.skipped).toBeUndefined();
+      expect(events).toContainEqual({ type: "tool_recovered", callIds: ["bad"], repairedBy: "good" });
+      expect(markers).toBe(1);
+    });
+
+    it("are pointed out once, and reported when the model finishes without them", async () => {
+      const { result, markers } = await run([marker, use("bad", "split_clip"), done("Done."), done("I could not split the clip.")], () => false);
+      expect(result).toMatchObject({ committed: true, text: "I could not split the clip.", skipped: ["split_clip"] });
+      expect(result.messages.filter((m) => m.role === "user").at(-1)?.content).toContain("split_clip");
+      expect(markers).toBe(1);
+    });
+
+    it("are not taken as corrected by a call the model made before it knew", async () => {
+      const both: LLMResponse = { text: "", stopReason: "tool_use", toolUses: [{ id: "bad", name: "split_clip", input: {} }, { id: "other", name: "split_clip", input: { clipId: "c" } }] };
+      const { result } = await run([both, done("Done."), done("One is missing.")], (args) => "clipId" in args);
+      expect(result.skipped).toEqual(["split_clip"]);
+    });
+
+    it("need no correction when they only read", async () => {
+      const { result } = await run([marker, use("bad", "list_clips"), done("Done.")], () => false);
+      expect(result).toMatchObject({ committed: true, text: "Done." });
+      expect(result.skipped).toBeUndefined();
+    });
+
+    it("end the turn with nothing changed when they do not stop", async () => {
+      const { result, markers } = await run([marker, ...Array.from({ length: 11 }, (_, i) => use(`bad-${i}`, "split_clip"))], () => false);
+      expect(result).toMatchObject({ committed: false, stoppedReason: "error", toolCalls: 10 });
+      expect(markers).toBe(0);
+    });
+  });
+
   it("surfaces a provider output-limit stop as a budget stop", async () => {
     const host = new HeadlessHost(makeProjectWithClip());
     const result = await runTurn({

@@ -47,6 +47,8 @@ export interface ToolError {
   readonly hint?: string;
   /** A rejected preflight that did not mutate the draft and may be corrected. */
   readonly recoverable?: boolean;
+  /** The call was turned down and the draft is exactly as it was before it, so the model may correct it or do without. */
+  readonly unchanged?: boolean;
   /** The failed tool call to reference explicitly in a corrected retry. */
   readonly retryOf?: string;
 }

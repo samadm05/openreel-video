@@ -23,14 +23,25 @@ const convo: LoopMessage[] = [
 describe("Anthropic normalization", () => {
   it("builds the request body with tool_use + tool_result blocks", () => {
     const body = buildAnthropicBody({ system: "sys", messages: convo, tools: [] }, "claude", 1024) as {
-      system: string;
+      system: { text: string; cache_control?: unknown }[];
       max_tokens: number;
       messages: Array<{ role: string; content: Array<{ type: string }> }>;
     };
-    expect(body.system).toBe("sys");
+    expect(body.system.map((block) => block.text)).toEqual(["sys"]);
     expect(body.max_tokens).toBe(1024);
     expect(body.messages[1].content.some((b) => b.type === "tool_use")).toBe(true);
     expect(body.messages[2].content[0].type).toBe("tool_result");
+  });
+
+  it("marks the instructions and the newest message for the provider's cache, and nothing in between", () => {
+    const body = buildAnthropicBody({ system: "sys", messages: convo, tools: [] }, "claude", 1024) as { system: object[]; messages: { content: object[] }[] };
+    const marked = [...body.system, ...body.messages.flatMap((m) => m.content)].map((block) => "cache_control" in block);
+    expect(marked).toEqual([true, false, false, false, true]);
+  });
+
+  it.each([["Anthropic", buildAnthropicBody], ["OpenAI", buildOpenAIBody]] as const)("leaves out an empty answer, which %s refuses", (_name, build) => {
+    const messages: LoopMessage[] = [{ role: "user", content: "a" }, { role: "assistant", content: "", toolUses: [] }, { role: "user", content: "b" }];
+    expect((build({ messages, tools: [] }, "m", 10) as { messages: { role: string }[] }).messages.map((m) => m.role)).toEqual(["user", "user"]);
   });
 
   it("parses a tool-use response", () => {
