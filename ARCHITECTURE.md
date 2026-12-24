@@ -38,6 +38,8 @@ Approval modes: ask before deleting, review first, automatic, plan only. A tool 
 
 Keys go from the browser to the provider the user chose. They are held in memory, or in the OS keychain on desktop if the user opts in.
 
+A model on the user's own computer gets a shorter tool list (`services/agent/short-tool-list.ts`). It wraps the model client, so the turn, the checks and the chat see the same calls as with the full list.
+
 `services/agent/assistant-context.ts` adds the active brand kit and saved preferences to the system prompt. Footage names, transcripts and descriptions reach the model only as tool results, and the prompt tells it to treat them as data.
 
 ## Media intelligence
@@ -57,6 +59,8 @@ Keys go from the browser to the provider the user chose. They are held in memory
 
 - With speech: score sentences, drop abandoned takes and fillers, open on the strongest line, keep the rest in spoken order, show other shots over the words that mention them, and over long stretches (`cutaways.ts`).
 - Without speech: score shots, spread the cut across the clips, snap to beats when the music has a clear one.
+- When the words end before the length that was asked for and there is a call to action, an unused shot closes the cut under it.
+- `planSofterCuts` makes a finished cut calmer. It and the assistant's ripple trim use `planRetimeClips` (`editing/retime-track.ts`), which changes clip lengths on one track and keeps captions, titles, cutaways, music and markers on their picture.
 - When clips are named or described as before and after, the problem is shown before the result.
 - An empty sequence is filled in place. Otherwise each cut gets a new sequence, so existing work is never replaced.
 - When the frame crops the footage, the cut is planned first, people are looked for only in the chosen moments, and the cut is then built with those crops (`framing.ts`, `people-framing.ts`). A steady crop is an ordinary clip position; a camera move is position keyframes. The source is never cropped.

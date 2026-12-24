@@ -66,7 +66,7 @@ The three failures were transcript exports that fetch the ffmpeg core from `unpk
 | Check | Result |
 | --- | --- |
 | Typecheck, lint, translations, production build | Pass. Lint reports warnings only |
-| Unit tests | core 7212, web 3707, desktop 822, agent 737, image 82, studio 69, image-core 60, collab 44, fxpkg 39, cloud 27, i18n 26, agent-runner 21, creation 7. All passed; 344 skipped by their own conditions, as before |
+| Unit tests | core 7219, web 3718, desktop 822, agent 737, image 82, studio 69, image-core 60, collab 44, fxpkg 39, cloud 27, i18n 26, agent-runner 21, creation 7. All passed; 344 skipped by their own conditions, as before |
 | End-to-end, existing tests | 73 passed, 1 skipped. Three of them, the transcript exports, need the dev server as noted above |
 | End-to-end, new tests | `agent-review`, `create-first-cut` (2), `caption-animation-parity`, `create-people-framing`, `create-from-speech` (once with each speech model): all passed |
 
@@ -89,7 +89,7 @@ On a shorter sample of 46 seconds, the old way also wrote two sentences twice.
 
 ### Assistant with a real model
 
-`agent-live-model` sends plain requests through the chat panel and checks the project, not the wording. Models ran on this machine's processor through llama.cpp, with a 64k context.
+`agent-live-model` sends plain requests through the chat panel and checks the project, not the wording. Models ran on this machine's processor through llama.cpp. The two small ones had a 64k context and the full tool list.
 
 | Request | Granite 4.0 H Tiny | Qwen3.5-4B, first run | Qwen3.5-4B, second run |
 | --- | --- | --- | --- |
@@ -107,6 +107,16 @@ With Qwen a request took from half a minute to 11 minutes here. A graphics card 
 
 Ollama refused the earlier tool list outright. With the 64k setting it now accepts the list and answered with the right first tool call. A whole edit was run through llama.cpp only.
 
+**The acceptance request from AGENTS.md.** Synthetic window-cleaning footage with a spoken track, then three requests. The model was Qwen3.6-35B-A3B, compressed to 11 GB, with the short tool list, a 32k context and no pictures.
+
+| Request | First run | After the fixes |
+| --- | --- | --- |
+| 30-second vertical ad with hook, fast cuts, animated captions and call to action | Done in 20 minutes, with almost 3 s of black near the end | Done in 9 to 14 minutes: 1080x1920, exactly 30 s, 11 or 12 shots, captions, call to action at the end |
+| Call to action two seconds earlier | Done in 9 minutes | Done in 1 to 5 minutes, nothing else changed |
+| Less aggressive cuts | All main clips overlapped each other | Done in about 1 minute. Everything stays in sync; the ad grows to 39 s and the answer says so |
+
+"After the fixes" is two complete runs. The last one passed every check, including undoing everything. In the one before, the ad opened on the spoken hook without a title. Two more runs were stopped after the first request because they showed something to fix: one opened the export window over the finished ad, the other skipped transcription and made a cut without captions. The tool now refuses the second. For the first, only its instructions changed.
+
 These are few runs on test footage. They show that the assistant works with a real model, not how often it succeeds.
 
 ## Acceptance scenarios
@@ -114,7 +124,7 @@ These are few runs on test footage. They show that the assistant works with a re
 | | Scenario | Status | Evidence |
 | --- | --- | --- | --- |
 | A | Import, trim, text, audio, transition, export | Verified | `edit-integrity`, `prod-smoke`, `export-queue`, `social-audio-export` |
-| B | A request in plain words changes real clips | Verified with a scripted model and with a small local model; **not with a hosted one** | `agent-review`, `agent-visual-edit`, `agent-live-model` |
+| B | A request in plain words changes real clips | Verified with a scripted model and with free local models; **not with a hosted one** | `agent-review`, `agent-visual-edit`, `agent-live-model` |
 | C | Raw business footage to a 30-second vertical ad | Verified on synthetic footage and speech | `create-first-cut`, `create-from-speech` |
 | D | Delete a transcript sentence, stay in sync, undo | Verified | `transcript`, `source-transcripts` |
 | E | Long recording to several shorts | Verified with an imported transcript | `create-first-cut` |

@@ -15,6 +15,8 @@ Changes made in this fork of [OpenReel Video](https://github.com/Augani/openreel
 - **Review first.** See everything the assistant wants to change, with a picture, then apply or discard it.
 - **Brand kits.** Several brands, each with logo, colours, font, call to action, website, caption style and guidelines.
 - **Preferences.** The assistant can remember what you like after asking. Settings lists everything it remembers.
+- **Calmer cuts.** "Make the cuts less aggressive" is one step: clips and cutaways get more room, and captions, titles and music stay in sync.
+- **Lengthen or shorten a clip inside a finished cut.** The assistant can move everything after it along.
 - **Cut and close the gap.** The assistant can remove a clip and move everything after it earlier.
 - An opt-in end-to-end test that drives the assistant with a real model (`agent-live-model`).
 - End-to-end tests can use a system Chromium and a local ffmpeg core.
@@ -24,12 +26,22 @@ Changes made in this fork of [OpenReel Video](https://github.com/Augani/openreel
 - The brand tab keeps several kits. A brand made earlier is picked up as the first one.
 - Starter prompts in the chat offer captions, pause removal and complete ads.
 - Assistant requests are about half as long, which makes them cheaper and faster. Anthropic requests also mark the repeated part for caching; that part has not been tried against the live service.
+- A model on your own computer gets a shorter tool list: 10,000 tokens instead of 24,000 for each request. It reads faster, writes faster and needs less memory. The other tools are still available.
+- After the assistant edits, the viewer shows the result instead of the raw recording that was open.
+- The assistant opens the export window only when you ask to export.
+- A cut with a call to action ends on a picture under it when the words stop before the length that was asked for.
 - The assistant's steps are shown with readable names and say where a clip ended up, whether a gap was left and whether black bars show.
 - A turn may take 40 steps instead of 12, and longer answers are allowed.
 
 ### Fixed
 
 - Ollama refused every request from the assistant, because the tool list contained limits its parser does not accept.
+- The assistant could lengthen or move a clip over the next one on the same track, which hid part of it. Such steps are now refused.
+- The assistant is told when an edit leaves a stretch without a picture. A title over the empty stretch used to hide it from the timeline check.
+- A model that cannot see pictures wrote descriptions of footage from its file names. Descriptions are now only kept if the model looked at the footage, or if you told it what is there.
+- A cut with captions was made without them, and without the words, when the assistant had not transcribed the footage. It is now told to do that first.
+- An id that a small model wrote with quotes around it was refused as unknown.
+- A model that cannot see pictures failed as soon as the assistant looked at a frame. It now goes on without pictures.
 - One wrong value from a model threw away the whole request. The step is now refused, explained and corrected, and the rest is kept. The chat says which step was left out.
 - When a local model's context is too short, the chat says so and what to set.
 - A new sequence based on footage ignored the frame size that was asked for.

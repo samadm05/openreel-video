@@ -32,13 +32,14 @@ Upstream capabilities were audited from code, tests and [docs/known-limitations.
 
 | Area | Status | Notes |
 | --- | --- | --- |
-| Edits the real project in one undo step | Verified | With a scripted model and with a small local model. [TESTING.md](TESTING.md) |
+| Edits the real project in one undo step | Verified | With a scripted model and with free local models. [TESTING.md](TESTING.md) |
 | Review before applying | Verified | `agent-review` |
 | Ask, automatic and plan-only modes | Implemented | |
 | Proposal with changes and a rendered picture | Verified | `agent-review` |
 | Footage, transcript, caption, cut and shorts tools | Implemented | A cut from chosen ranges is also verified in `agent-review`. [AI_TOOLS.md](AI_TOOLS.md) |
 | Remembered preferences, visible and editable | Implemented | Saving always asks first |
-| Local models | Verified | Qwen3.5-4B edited, answered and made a short ad. Slow without a graphics card, and small models make mistakes |
+| Local models | Verified on synthetic footage | Qwen3.6-35B-A3B made the 30-second ad from AGENTS.md and changed it twice. Qwen3.5-4B made a short ad. Slow without a graphics card, and small models make mistakes. [TESTING.md](TESTING.md) |
+| Calmer cuts, and length changes inside a finished cut | Verified | `soften_cuts` and `trim_clip` with `ripple`. Captions, titles, cutaways and music stay in sync |
 | Hosted models: OpenAI, Anthropic and compatible | Implemented | **None has been tried live** |
 | Gemini adapter | Partial | Only through an OpenAI-compatible endpoint |
 | Token count | Implemented | No cost estimate, because no reliable prices are configured |

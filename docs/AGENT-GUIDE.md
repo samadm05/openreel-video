@@ -43,16 +43,22 @@ endpoint must allow CORS for the OpenReel origin. HTTP is accepted only for
 localhost. URL credentials, query strings and fragments are rejected; put bearer
 credentials in the API-key field instead.
 
-**Local models need a long context.** An editing request is about 20,000 to 25,000 tokens before you
-type anything, because it describes every tool. Ollama often starts with 4,096. Set the context length to
-64k in Ollama's settings, or start it with:
+**Local models need a long context.** An editing request to a model on your computer is about 10,000 tokens
+before you type anything, because it describes the tools, and it grows with every step. Ollama often starts
+with 4,096. 32k is enough for one job with a few follow-ups; 64k leaves room for a longer chat. Set it in
+Ollama's settings, or start it with:
 
 ```bash
 OLLAMA_CONTEXT_LENGTH=65536 ollama serve
 ```
 
 The chat says so when a request does not fit. The first request of a session is slow while the model reads
-the tool list; later ones reuse it.
+the tool list; later ones reuse it. Qwen models drop part of the conversation between requests, so the
+server reads much of it again. With llama.cpp, `--chat-template-kwargs '{"preserve_thinking":true}'` avoids that.
+
+A model on this computer gets the most used tools in full and looks up the others by name when it needs them.
+Hosted models get the full list, about 24,000 tokens. A model that cannot see pictures can still edit: the
+app leaves the pictures out and tells the model so.
 
 The selected model must support the standard `tools` and `tool_calls` fields.
 A text-only OpenAI-compatible model can chat, but cannot control the editor.
