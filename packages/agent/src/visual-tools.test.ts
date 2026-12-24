@@ -105,5 +105,8 @@ describe("structural timeline review", () => {
     expect((await review()).data).toMatchObject({ total: 2 });
     project.timeline.tracks[1] = { ...project.timeline.tracks[1]!, hidden: true };
     expect((await review()).data).toMatchObject({ total: 3 });
+    // A title does not hide the hole that a moved clip left behind.
+    const title = { id: "title", trackId: track.id, startTime: 4, duration: 3, text: "Call now" } as NonNullable<typeof project.textClips>[number];
+    expect((await executeTool("review_timeline", {}, new HeadlessHost({ ...project, textClips: [title] }))).data).toMatchObject({ findings: expect.arrayContaining([expect.objectContaining({ reason: "text-without-picture", start: 5, end: 6 })]) });
   });
 });

@@ -3,7 +3,7 @@ import { calculateProjectDuration } from "@openreel/core/timeline/project-durati
 import type { Project } from "@openreel/core/types/project";
 
 interface Finding {
-  reason: "picture-gap" | "short-clip" | "missing-source" | "overlapping-captions";
+  reason: "picture-gap" | "text-without-picture" | "short-clip" | "missing-source" | "overlapping-captions";
   start: number;
   end: number;
   ids: string[];
@@ -11,7 +11,9 @@ interface Finding {
 }
 
 /** Conservative edit checks. Overlapping picture tracks are a union, so
- * an insert covering a gap in the main footage suppresses that finding. */
+ * an insert covering a gap in the main footage suppresses that finding. Text
+ * does not: words over an empty stretch are often a clip that moved away, and
+ * sometimes a title card, so they get a reason of their own. */
 export function reviewTimeline(project: Project, threshold: number, offset: number) {
   const fps = project.settings.frameRate;
   const duration = calculateProjectDuration(project);
@@ -22,13 +24,16 @@ export function reviewTimeline(project: Project, threshold: number, offset: numb
   }
   let covered = 0;
   let last: string | undefined;
+  const items = getTimelineItems(project).filter(entry => visible.has(entry.trackId) && entry.kind !== "adjustment");
+  const words = items.filter(entry => entry.kind === "text");
   const gap = (next: number, right?: string) => {
     if ((next - covered) * fps >= 1 - 1e-6) {
-      flag("picture-gap", covered, next, ...[last, right].filter((id): id is string => !!id));
+      const titled = words.some(entry => Math.min(next, entry.startTime + entry.duration) - Math.max(covered, entry.startTime) > 1e-6);
+      flag(titled ? "text-without-picture" : "picture-gap", covered, next, ...[last, right].filter((id): id is string => !!id));
     }
   };
-  for (const entry of getTimelineItems(project)) {
-    if (!visible.has(entry.trackId) || entry.kind === "adjustment") continue;
+  for (const entry of items) {
+    if (entry.kind === "text") continue;
     const end = entry.startTime + entry.duration;
     if (entry.kind === "media") {
       if (!entry.compoundCapabilities && (!entry.mediaItem || entry.mediaItem.isPlaceholder)) {

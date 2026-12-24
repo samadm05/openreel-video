@@ -163,7 +163,7 @@ function tool(name: keyof typeof visualSchemas, domain: RegisteredTool["domain"]
 
 export const visualTools = [
   tool("review_timeline", "read", "Review timeline",
-    "Check the active sequence for potential gaps across visible picture tracks, clips of at most shortFrames frames (default 3), missing source references and overlapping captions. Returns up to 50 findings with IDs and inspectAt seconds for inspect_frames. Use offset to page. These are structural hints, not proof of an error.",
+    "Check the active sequence for potential gaps across visible picture tracks, text with no picture behind it, clips of at most shortFrames frames (default 3), missing source references and overlapping captions. Returns up to 50 findings with IDs and inspectAt seconds for inspect_frames. Use offset to page. These are structural hints, not proof of an error.",
     (args, host) => {
       const threshold = Number(args.shortFrames ?? 3), offset = Number(args.offset ?? 0);
       if (!Number.isInteger(threshold) || !Number.isInteger(offset)) throw new Error("Use whole frames and a whole offset");
