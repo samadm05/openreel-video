@@ -37,15 +37,20 @@ export const AI_PROVIDER_DEFAULTS: Record<AIProviderKind, { baseUrl: string; mod
 
 export const OLLAMA_BASE_URL = "http://localhost:11434/v1";
 
-/** True for a local Ollama server (loopback host on its default port 11434). */
-export function isOllamaEndpoint(baseUrl: string): boolean {
+const localUrl = (baseUrl: string): URL | null => {
   try {
     const url = new URL(baseUrl.trim());
-    return ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) && url.port === "11434";
+    return ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ? url : null;
   } catch {
-    return false;
+    return null;
   }
-}
+};
+
+/** True when the model runs on this computer (loopback host, any port). */
+export const isLocalEndpoint = (baseUrl: string): boolean => localUrl(baseUrl) !== null;
+
+/** True for a local Ollama server (loopback host on its default port 11434). */
+export const isOllamaEndpoint = (baseUrl: string): boolean => localUrl(baseUrl)?.port === "11434";
 
 /**
  * Ollama refuses browser requests from origins it does not know. The app talks to it directly, so

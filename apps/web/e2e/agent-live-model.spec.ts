@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { FILES, makeAdFootage, newProject, openWithFootage, sequenceState } from "./ad-footage";
 import { clipsOf, openEditor, readState, settle } from "./helpers";
 
 /**
@@ -13,6 +14,8 @@ const TURN_MS = Number(process.env.OPENREEL_E2E_LLM_TURN_MS ?? 600_000);
 
 interface Turn { asked: string; seconds: number; answer: string; error: string | null; calls: { name: string; args: unknown; status: string; said?: string }[]; usage: { inputTokens: number; outputTokens: number } }
 
+const describeCall = (c: Turn["calls"][number]) => `  ${c.status}: ${c.name} ${JSON.stringify(c.args).slice(0, 260)} -> ${String(c.said).slice(0, 400)}`;
+
 async function ask(page: Page, text: string): Promise<Turn> {
   const chat = () => page.evaluate(() => {
     const s = (window as any).__openreelE2E.chat.getState();
@@ -23,9 +26,17 @@ async function ask(page: Page, text: string): Promise<Turn> {
   await page.getByLabel("AI edit request").fill(text);
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect.poll(async () => (await chat()).status, { timeout: 10_000 }).toBe("running");
+  // Printed as it happens, so that a run which hits the time limit still shows what the model was doing.
+  console.log(`\n> ${text}`);
+  let shown = 0;
+  const status = async () => {
+    const now = await chat();
+    for (; shown < now.calls.length && now.calls[shown].status !== "running"; shown++) console.log(`${Math.round((Date.now() - began) / 1000)} s ${describeCall(now.calls[shown])}`);
+    return now.status;
+  };
   for (;;) {
-    await expect.poll(async () => (await chat()).status, { timeout: TURN_MS - (Date.now() - began), intervals: [1000] }).not.toBe("running");
-    if ((await chat()).status !== "awaiting_confirm") break;
+    await expect.poll(status, { timeout: TURN_MS - (Date.now() - began), intervals: [1000] }).not.toBe("running");
+    if (await status() !== "awaiting_confirm") break;
     // The editor asks before it deletes something, whoever the model is.
     await page.getByRole("button", { name: "Approve", exact: true }).click();
   }
@@ -34,11 +45,11 @@ async function ask(page: Page, text: string): Promise<Turn> {
   return { asked: text, seconds: Math.round((Date.now() - began) / 1000), ...turn, usage: { inputTokens: usage.inputTokens - before.inputTokens, outputTokens: usage.outputTokens - before.outputTokens } };
 }
 
-/** Opens a project with one 6-second clip, connects the model and returns a function that asks and keeps a record. */
-async function connect(page: Page, testInfo: TestInfo): Promise<{ turns: Turn[]; log: (text: string) => Promise<Turn> }> {
+/** Opens a project (one 6-second clip unless told otherwise), connects the model and returns a function that asks and keeps a record. */
+async function connect(page: Page, testInfo: TestInfo, open: (page: Page) => Promise<unknown> = openEditor): Promise<{ turns: Turn[]; log: (text: string) => Promise<Turn> }> {
   test.skip(!baseUrl || !model, "set OPENREEL_E2E_LLM_URL and OPENREEL_E2E_LLM_MODEL to use a real model");
   test.setTimeout(TURN_MS * 6);
-  await openEditor(page);
+  await open(page);
   await page.evaluate((connection) => (window as any).__openreelE2E.aiConnection.getState().configure(connection), { provider: "compatible", model, baseUrl, apiKey: apiKey ?? "" });
   await page.getByRole("button", { name: "AI Editor chat" }).first().click();
   const turns: Turn[] = [];
@@ -46,7 +57,7 @@ async function connect(page: Page, testInfo: TestInfo): Promise<{ turns: Turn[];
     const turn = await ask(page, text);
     turns.push(turn);
     writeFileSync(testInfo.outputPath("live-model.json"), JSON.stringify(turns, null, 2));
-    console.log(`\n> ${text}  (${turn.seconds} s, ${turn.usage.inputTokens} in, ${turn.usage.outputTokens} out)\n${turn.calls.map((c) => `  ${c.status}: ${c.name} ${JSON.stringify(c.args).slice(0, 260)} -> ${String(c.said).slice(0, 400)}`).join("\n")}\n  ${turn.error ? `ERROR ${turn.error}` : turn.answer.slice(0, 400)}`);
+    console.log(`  ${turn.error ? `ERROR ${turn.error}` : turn.answer.slice(0, 600)}\n  (${turn.seconds} s, ${turn.usage.inputTokens} in, ${turn.usage.outputTokens} out)`);
     return turn;
   } };
 }
@@ -128,5 +139,51 @@ test("a real model makes a short ad and then changes it on request", async ({ pa
   const second = await cutOf(page);
   expect.soft(cta(second)?.start).toBeCloseTo((cta(first)?.start ?? 0) - 0.5, 1);
   expect.soft(second.shots, "a small change leaves the cut alone").toBe(first.shots);
+  expect(turns.filter((t) => t.error)).toEqual([]);
+});
+
+test("a real model turns raw footage into a 30-second ad and refines it twice", async ({ page }, testInfo) => {
+  const { turns, log } = await connect(page, testInfo, async () => { makeAdFootage(); await newProject(page); await openWithFootage(page, Object.values(FILES)); });
+  const start = await sequenceState(page), history = (await readState(page)).historyLength;
+  type Cut = Awaited<ReturnType<typeof sequenceState>>["active"];
+  const cta = (cut: Cut) => cut.titles.filter((t: { text: string }) => /quote/i.test(t.text)).at(-1);
+  const shotsOf = (cut: Cut) => cut.tracks.filter((t: { name: string }) => !/music|audio|dialogue/i.test(t.name)).flatMap((t: { clips: { start: number; duration: number }[] }) => t.clips);
+  const pace = (cut: Cut) => shotsOf(cut).length / cut.duration;
+  const describe = (name: string, cut: Cut) => console.log(`  [${name}] ${cut.width}x${cut.height}, ${cut.duration.toFixed(1)} s, ${shotsOf(cut).length} shots, ${cut.captions.length} captions (${cut.captions[0]?.animation}), titles: ${cut.titles.map((t: { text: string; start: number; end: number }) => `"${t.text}" ${t.start.toFixed(1)}-${t.end.toFixed(1)}`).join(", ")}`);
+
+  await log("Make a 30-second vertical ad from this footage with a strong hook, fast cuts, animated captions, and a call to action to get a free quote.");
+  const { active: ad } = await sequenceState(page);
+  describe("ad", ad);
+  await page.screenshot({ path: testInfo.outputPath("ad.png") });
+  expect.soft([ad.width, ad.height]).toEqual([1080, 1920]);
+  expect.soft(ad.duration).toBeGreaterThan(20);
+  expect.soft(ad.duration).toBeLessThanOrEqual(34);
+  expect.soft(shotsOf(ad).length, "fast cuts").toBeGreaterThan(6);
+  expect.soft((await cutOf(page)).bars, "the footage fills the frame").toBe(0);
+  expect.soft(ad.captions.length).toBeGreaterThan(5);
+  expect.soft(ad.captions.every((c: { animation?: string }) => c.animation && c.animation !== "none"), "captions are animated").toBe(true);
+  // A hook is a title or a spoken line. Speech always has captions here.
+  expect.soft([...ad.titles, ...ad.captions].some((t: { start: number }) => t.start < 1), "words in the first second").toBe(true);
+  expect.soft(cta(ad)?.end, "ends on the call to action").toBeGreaterThan(ad.duration - 3);
+
+  await log("Move the call to action two seconds earlier.");
+  const { active: earlier } = await sequenceState(page);
+  describe("call to action earlier", earlier);
+  expect.soft(cta(earlier)?.start).toBeCloseTo((cta(ad)?.start ?? 0) - 2, 0);
+  expect.soft(shotsOf(earlier).length, "a small change leaves the cut alone").toBe(shotsOf(ad).length);
+
+  await log("Make the cuts less aggressive.");
+  const { active: calmer } = await sequenceState(page);
+  describe("calmer", calmer);
+  await page.screenshot({ path: testInfo.outputPath("calmer.png") });
+  expect.soft(pace(calmer), "fewer cuts per second").toBeLessThan(pace(earlier));
+  expect.soft(cta(calmer), "the call to action survives").toBeTruthy();
+  expect.soft(calmer.captions.length, "the captions survive").toBeGreaterThan(5);
+
+  // Whatever the model did, undoing it all gives the untouched project and footage back.
+  for (let i = (await readState(page)).historyLength; i > history; i--) await page.evaluate(() => (window as any).__openreelE2E.project.getState().undo());
+  const undone = await sequenceState(page);
+  expect(undone.active.tracks).toEqual(start.active.tracks);
+  expect(undone.media).toEqual(start.media);
   expect(turns.filter((t) => t.error)).toEqual([]);
 });

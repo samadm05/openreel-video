@@ -190,6 +190,22 @@ describe("chat tools that understand footage", () => {
     expect(project().timeline.tracks.flatMap((t) => t.clips)).toEqual([]);
   });
 
+  it("makes a finished cut calmer in one step and says how long it is now", async () => {
+    const { session } = start();
+    await run("transcribe_media", { mediaIds: ["talk"] }, session);
+    data(await run("create_first_cut", { goal: "window cleaning, free quote", targetDuration: 10, pacing: "fast", ctaText: "Get a free quote" }, session));
+    const main = () => session.getProject().timeline.tracks.find((t) => t.name === "Main")!.clips;
+    const count = main().length, length = session.getProject().timeline.duration, cues = session.getProject().timeline.subtitles.map((c) => c.text);
+    const softer = await run("soften_cuts", { seconds: 0.5 }, session);
+    const { duration, before } = data<{ duration: number; before: number }>(softer);
+    expect(softer.summary).toContain(`The video is now ${duration} s long instead of ${before} s.`);
+    expect(session.getProject().timeline.duration).toBeGreaterThan(length);
+    expect(main()).toHaveLength(count);
+    expect(session.getProject().timeline.subtitles.map((c) => c.text)).toEqual(cues);
+    const cta = session.getProject().textClips!.at(-1)!;
+    expect(cta.startTime + cta.duration).toBeCloseTo(Math.max(...main().map((c) => c.startTime + c.duration)), 3);
+  });
+
   it("builds exactly the ranges the model chose and rejects impossible ones without changing anything", async () => {
     const { session } = start();
     const before = JSON.stringify(session.getProject().timeline);

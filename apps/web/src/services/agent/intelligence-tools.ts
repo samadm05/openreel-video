@@ -1,7 +1,7 @@
 import { executeTool, getTool, type ToolResult } from "@openreel/agent";
 import type { Action, Clip, MediaItem, Project } from "@openreel/core";
 import { editArray as arr, editBoolean as bool, editEnum as en, editId as id, editNumber as num, editObject as obj, editTime as time, type EditSchema } from "@openreel/core/editing/safe-json";
-import { captionStyleFor, captionTimeline, DEFAULT_FIRST_CUT_LOOK, planHighlights, planTimelineSilence, searchFootage, type AudioAnalysis, type CutFraming, type FootageEntry, type MediaAnalysis } from "@openreel/core/intelligence";
+import { captionStyleFor, captionTimeline, DEFAULT_FIRST_CUT_LOOK, planHighlights, planSofterCuts, planTimelineSilence, searchFootage, type AudioAnalysis, type CutFraming, type FootageEntry, type MediaAnalysis } from "@openreel/core/intelligence";
 import { cutDuration, planTranscriptCut } from "@openreel/core/captions/transcript-edit";
 import { getMediaIntelligenceStore, loadFootageEntries } from "../../stores/media-intelligence-store";
 import { getSourceTranscriptStore } from "../../stores/source-transcript-store";
@@ -99,7 +99,7 @@ const describeCut = (cut: MadeCut) => ({
 });
 
 /** Says what is in a cut, and what is not: a model asked for captions otherwise reports captions that never were. */
-const cutSummary = (cut: MadeCut) => `"${cut.sequenceName}": ${round(cut.duration)} s, ${plural(cut.segments.length, "shot")}, ${cut.titles.length ? plural(cut.titles.length, "title") : "no titles"}, ${cut.captionCount ? plural(cut.captionCount, "caption") : "no captions"}`;
+const cutSummary = (cut: MadeCut) => `"${cut.sequenceName}": ${round(cut.duration)} s, ${plural(cut.segments.length, "shot")}, ${cut.titles.some((t) => t.kind === "hook") ? "an opening title" : "no opening title"}, ${cut.titles.some((t) => t.kind === "cta") ? "a call to action" : "no call to action"}, ${cut.captionCount ? plural(cut.captionCount, "caption") : "no captions"}`;
 
 const requireTranscripts = async (project: Project, mediaIds?: readonly string[]): Promise<FootageEntry[]> => (await loadFootageEntries(project, mediaIds)).filter((e) => e.transcript?.words.length);
 const NEEDS_TRANSCRIPT = "There is no transcript for this footage yet. Call transcribe_media first.";
@@ -240,6 +240,24 @@ export const INTELLIGENCE_TOOLS: Record<string, IntelligenceTool> = {
   },
   transcript_cut_range: shared("transcript_cut_range", obj({ start: time, end: time }, ["start", "end"])),
   remove_filler_words: shared("remove_filler_words", obj({ fillers: arr(text(60), 60), preview: bool, captionTrackId: text(200) })),
+  soften_cuts: {
+    schema: obj({ seconds: num(0.1, 3) }),
+    description: "Make the open sequence calmer and its cuts less aggressive in one step: clips on the main track show up to `seconds` more of their own footage (default 0.6), cutaways stay up longer, and captions, titles, music and everything after move along. It never adds words that were left out. The video gets longer; the result says by how much. To make cuts tighter use remove_silence instead.",
+    run: async (args, session) => {
+      const project = session.getProject();
+      const used = [...new Set(project.timeline.tracks.flatMap((t) => t.clips).map((c) => c.mediaId))];
+      const entries = await loadFootageEntries(project, used);
+      const limits = new Map(entries.map((e) => [e.mediaId, { words: e.transcript?.words ?? [], shots: e.analysis?.shots ?? [] }]));
+      const room = numberOf(args.seconds, 0.6);
+      const { plan, longer, clips, cutaways } = planSofterCuts(project, limits, room);
+      const before = round(project.timeline.duration);
+      await apply(session, "timeline/toolEdit", { edits: plan.edits, label: plan.label });
+      const duration = round(session.getProject().timeline.duration);
+      const unknown = project.mediaLibrary.items.filter((m) => m.type === "video" && used.includes(m.id) && !entries.some((e) => e.mediaId === m.id && (e.analysis || e.transcript))).map((m) => m.name);
+      return ok(`Gave ${longer} of ${plural(clips, "clip")} up to ${round(room)} s more room${cutaways ? ` and held ${plural(cutaways, "cutaway")} longer` : ""}. The video is now ${duration} s long instead of ${before} s.`,
+        { duration, before, longerClips: longer, clips, cutaways, ...(unknown.length ? { check: `Not analyzed, so look for unwanted words or shots: ${unknown.join(", ")}` } : {}) });
+    },
+  },
   remove_silence: {
     schema: obj({ clipIds: arr(id, 500), minSilence: num(0.1, 30), padding: num(0, 2), preview: bool }),
     description: "Cut pauses out of the open sequence by listening to the clips, without a transcript. Every sync-locked track closes up together, so picture, sound and captions stay in sync. minSilence is the shortest pause to cut (default 0.6 s); padding is the quiet kept around speech (default 0.12 s). Silent b-roll and steady music are left alone. preview lists the pauses without cutting.",
@@ -337,7 +355,7 @@ export const INTELLIGENCE_TOOLS: Record<string, IntelligenceTool> = {
       goal: text(1000), targetDuration: num(3, 3600), pacing: en(["calm", "balanced", "fast"]), approach: en(["auto", "talking", "montage"]), hookTexts: arr(text(120), 6), ctaText: text(120),
       mediaIds: arr(id, 200), variants: num(1, 6), ...finishProperties,
     }, ["goal", "targetDuration"]),
-    description: "Make a complete editable first cut from the raw footage with the on-device planner: it picks and orders shots or spoken lines, trims pauses and abandoned takes, adds cutaways, titles, captions (when transcribed) and music, and gives a reason for each choice. variants makes alternatives with different openings (hookTexts are used in turn). When the shape crops the picture, shots are framed around people (followPeople: false centres them). An empty sequence is filled; otherwise each cut gets its own new sequence. For footage with speech, call transcribe_media first. If you have seen the footage or read the transcript and want to choose the moments yourself, use build_sequence.",
+    description: "Make a complete editable first cut from the raw footage with the on-device planner: it picks and orders shots or spoken lines, trims pauses and abandoned takes, adds cutaways, titles, captions (when transcribed) and music, and gives a reason for each choice. variants makes alternatives with different openings (hookTexts are used in turn). When the shape crops the picture, shots are framed around people (followPeople: false centres them). An empty sequence is filled; otherwise each cut gets its own new sequence. For footage with speech, call transcribe_media first. Titles only appear if you write them: hookTexts is the opening title and ctaText the closing call to action, so fill in both whenever a hook or a call to action is asked for. If you have seen the footage or read the transcript and want to choose the moments yourself, use build_sequence.",
     run: async (args, session) => {
       const project = session.getProject();
       const { entries, problems } = await prepareFootage(project, strings(args.mediaIds), { signal: session.signal });

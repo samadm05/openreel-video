@@ -7,4 +7,5 @@ export { runExclusive } from "./host-lock";
 export { makeDirectBYOKClient, validateAIEndpoint } from "./direct-llm-transport";
 export { EditingSession, type EditProposal } from "./editing-session";
 export { editingToolDefs, editingToolConfirmation, editingToolReadOnly, executeEditingTool, EDITING_SYSTEM } from "./editing-tools";
+export { withShortToolList } from "./short-tool-list";
 export { assistantContext } from "./assistant-context";

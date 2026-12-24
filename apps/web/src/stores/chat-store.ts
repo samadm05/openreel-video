@@ -22,7 +22,10 @@ import {
   conversationTitle,
   useChatHistoryStore,
 } from "./chat-history-store";
+import { isLocalEndpoint } from "../services/ai-models";
+import { withoutFrameImages } from "../services/agent/frame-images";
 import { useSettingsStore } from "./settings-store";
+import { useSourceMonitorStore } from "./source-monitor-store";
 import { useProjectStore } from "./project-store";
 
 /** Looking at footage, choosing shots and building a cut takes a careful model more than a dozen requests. */
@@ -132,16 +135,6 @@ function conversationFromMessages(messages: ChatMessage[]): LoopMessage[] {
   });
 }
 
-/** Tool history keeps the measurements and IDs. Do not resend old footage
- * on every turn or to a different provider after a model switch. */
-export function withoutFrameImages(messages: LoopMessage[]): LoopMessage[] {
-  return messages.map(message => message.role !== "tool" ? message : {
-    ...message, results: message.results.map(result => typeof result.content === "string" ? result : {
-      ...result, content: result.content.flatMap(block => block.type === "text" ? [block.text] : []).join("\n"),
-    }),
-  });
-}
-
 /** Tell the model its last edits were turned down, without inventing a message from the user. */
 export function withDeclinedNote(messages: LoopMessage[]): LoopMessage[] {
   const last = messages[messages.length - 1];
@@ -186,7 +179,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   send: async (text: string) => {
     // First, so the guards and the state they protect below still run in one synchronous stretch.
-    const { runTurn, runExclusive, makeDirectBYOKClient, validateAIEndpoint, EditingSession, editingToolDefs, editingToolConfirmation, editingToolReadOnly, executeEditingTool, assistantContext, EDITING_SYSTEM } = await loadChatRuntime();
+    const { runTurn, runExclusive, makeDirectBYOKClient, validateAIEndpoint, EditingSession, editingToolDefs, editingToolConfirmation, editingToolReadOnly, executeEditingTool, assistantContext, withShortToolList, EDITING_SYSTEM } = await loadChatRuntime();
     const trimmed = text.trim();
     if (!trimmed) return;
     const current = get();
@@ -329,20 +322,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
       set({ status: "error", error: error instanceof Error ? error.message : "Invalid connection settings", abortController: null });
       return;
     }
-    const tools = editingToolDefs(provider === "anthropic" ? "anthropic" : "openai");
+    const all = { llm, tools: editingToolDefs(provider === "anthropic" ? "anthropic" : "openai"), execute: executeEditingTool, readOnly: editingToolReadOnly };
+    // On the user's own computer a long tool list costs minutes of reading and gigabytes of memory.
+    const offered = provider !== "anthropic" && isLocalEndpoint(baseUrl) ? withShortToolList(all) : all;
 
     let result;
     try { result = await runExclusive(() =>
       runTurn({
         host,
-        llm,
-        tools,
+        ...offered,
         system: EDITING_SYSTEM
           + (useSettingsStore.getState().agentFrameImages === false ? " Images are disabled. Use numerical inspection results and never claim to see the frames." : "")
           + assistantContext(useProjectStore.getState().project),
         messages: get().conversation,
-        execute: executeEditingTool,
-        readOnly: editingToolReadOnly,
         atomic: true,
         limits: { maxSteps: MAX_STEPS_PER_TURN, maxToolCalls: 120 },
         signal: controller.signal,
@@ -383,6 +375,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
             : result.skipped
               ? `Some steps were turned down and left out: ${result.skipped.map((name) => name.replaceAll("_", " ")).join(", ")}. Check the result, or ask for them again.`
               : undefined;
+    // Raw footage may still be open in the viewer. Show the edit that was just made.
+    if (result.committed && host.committed) useSourceMonitorStore.getState().setTab("program");
     const committedCheckpoint = result.committed && host.committed ? aiUndoCheckpoint(useProjectStore.getState()) : null;
     set((state) => ({
       messages: state.messages.map((message) => {

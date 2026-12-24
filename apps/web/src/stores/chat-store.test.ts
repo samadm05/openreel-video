@@ -73,8 +73,10 @@ vi.mock("./project-store", () => ({
   },
 }));
 
-import { useChatStore, withoutFrameImages } from "./chat-store";
+import { useChatStore } from "./chat-store";
+import { withoutFrameImages } from "../services/agent/frame-images";
 import { useChatHistoryStore } from "./chat-history-store";
+import { useSourceMonitorStore } from "./source-monitor-store";
 
 type RunTurnImpl = (input: RunTurnInput) => Promise<RunTurnResult>;
 type RunTurnImplLoose = (
@@ -131,6 +133,14 @@ describe("chat-store", () => {
     expect(store().error).toMatch(/session API key/i);
   });
 
+  it.each([["http://localhost:1234/v1", true], ["https://gateway.example/v1", false]])("offers the tool list for the model at %s", async (baseUrl, short) => {
+    h.connection.baseUrl = baseUrl;
+    h.runTurn.mockImplementation(impl(async ({ messages }) => ({ text: "Done!", messages, toolCalls: 0, stoppedReason: "end_turn", committed: true, usage: { inputTokens: 1, outputTokens: 1 } })));
+    await store().send("hello");
+    const { tools } = (h.runTurn.mock.calls[0] as unknown as [{ tools: unknown[] }])[0];
+    expect(JSON.stringify(tools).includes("describe_tools")).toBe(short);
+  });
+
   it("runs a turn and records user + assistant messages", async () => {
     h.runTurn.mockImplementation(
       impl(async ({ onEvent, messages }) => {
@@ -164,6 +174,7 @@ describe("chat-store", () => {
   });
 
   it("records actual committed duration changes and persists an Undo annotation", async () => {
+    useSourceMonitorStore.getState().setTab("source");
     h.projectState.timelineDuration = 41;
     h.runTurn.mockImplementation(impl(async ({ messages }) => {
       h.projectState.timelineDuration = 29;
@@ -171,16 +182,19 @@ describe("chat-store", () => {
     }));
     await store().send("Make it shorter");
     expect(store().messages.at(-1)?.editSummary).toEqual({ beforeDuration: 41, afterDuration: 29 });
+    expect(useSourceMonitorStore.getState().tab, "the edit is on screen, not the raw footage").toBe("program");
     await store().undoLastTurn();
     expect(store().messages.at(-1)?.editSummary?.undone).toBe(true);
     expect(useChatHistoryStore.getState().conversations[0].messages.at(-1)?.editSummary?.undone).toBe(true);
   });
 
   it("omits a duration success summary when a turn fails", async () => {
+    useSourceMonitorStore.getState().setTab("source");
     h.projectState.timelineDuration = 41;
     h.runTurn.mockImplementation(impl(async ({ messages }) => ({ text: "Failed", messages, toolCalls: 0, stoppedReason: "error", committed: false })));
     await store().send("Make it shorter");
     expect(store().messages.at(-1)?.editSummary).toBeUndefined();
+    expect(useSourceMonitorStore.getState().tab).toBe("source");
   });
 
   it("retains the applied state and Undo affordance when project Undo fails", async () => {
@@ -1132,5 +1146,5 @@ it("does not replay frame images on later turns or after changing model provider
       { type: "image", source: { type: "base64", data: "private-frame", media_type: "image/jpeg" } },
     ],
   }] }]);
-  expect(history).toEqual([{ role: "tool", results: [{ isError: false, toolUseId: "a", content: "measurements" }] }]);
+  expect(history).toEqual([{ role: "tool", results: [{ isError: false, toolUseId: "a", content: expect.stringMatching(/^measurements\n\[The picture is not included\./) }] }]);
 });

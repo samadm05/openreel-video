@@ -82,7 +82,7 @@ describe("browser AI media and effect tools", () => {
     const made = data(await executeEditingTool("create_text_clip", { clip: { text: "Hello", startTime: 2, duration: 2, style: { color: "#ffff00", fontSize: 40 } } }, session));
     const clipId = made.id ?? made.clipId;
     const result = await executeEditingTool("update_text_clip", { clipId, updates: { startTime: 3, style: { color: "#ff0000" } } }, session);
-    expect(result).toMatchObject({ ok: true, summary: "Text overlay updated. It shows from 3 to 5 s." });
+    expect(result).toMatchObject({ ok: true, summary: expect.stringMatching(/^Text overlay updated\. It shows from 3 to 5 s of a 5 s video\./) });
     expect(session.getProject().textClips![0]).toMatchObject({ text: "Hello", startTime: 3, duration: 2, style: { color: "#ff0000", fontSize: 40 } });
     expect((await executeEditingTool("update_text_clip", { clipId: "nope", updates: { duration: 1 } }, session)).error?.message).toContain(String(clipId));
   });
@@ -108,7 +108,37 @@ describe("browser AI media and effect tools", () => {
     expect(closed.summary).toContain(`so the timeline is ${duration} s long.`);
     expect(duration).toBe(Number(split.summary.match(/([\d.]+) s\.$/)![1]) - 2);
     expect(start()).toEqual([[second, 0, 2]]);
-    expect((await executeEditingTool("move_clip", { clipId: second, startTime: 1 }, session)).summary).toMatch(/^The clip now runs from 1 to /);
+    expect((await executeEditingTool("move_clip", { clipId: second, startTime: 1 }, session)).summary).toMatch(/^The clip now runs from 1 to .* There is now no picture from 0 to 1 s\.$/);
+    expect((await executeEditingTool("move_clip", { clipId: second, startTime: 0 }, session)).summary).not.toContain("no picture");
+  });
+
+  it("accepts an ID that a model wrote with quotes or spaces in it, and leaves text alone", async () => {
+    const session = new EditingSession(); session.beginTransaction();
+    const { clipId } = await addFixtureClip(session);
+    const pieces = data(await executeEditingTool("split_clip", { clipId: ` "${clipId}"\n`, time: 4 }, session)).clipIds;
+    expect(pieces).toHaveLength(2);
+    const made = data(await executeEditingTool("create_text_clip", { clip: { text: ' "Hello" ', startTime: 0, duration: 1 } }, session));
+    expect(session.getProject().textClips!.find((text) => text.id === (made.id ?? made.clipId))!.text).toBe(' "Hello" ');
+    expect(await executeEditingTool("split_clip", { clipId: "no\"pe", time: 4 }, session)).toMatchObject({ ok: false });
+  });
+
+  it("never leaves two clips on top of each other, and moves the rest along when asked", async () => {
+    const session = new EditingSession(); session.beginTransaction();
+    const { clipId, trackId } = await addFixtureClip(session);
+    const [first, second] = data(await executeEditingTool("split_clip", { clipId, time: 4 }, session)).clipIds as unknown as string[];
+    await executeEditingTool("trim_clip", { clipId: first, outPoint: 3, ripple: true }, session);
+    const spans = () => session.getProject().timeline.tracks.find((track) => track.id === trackId)!.clips.map((clip) => [clip.id, clip.startTime, clip.duration]);
+    expect(spans()).toEqual([[first, 0, 3], [second, 3, 6]]);
+
+    for (const [tool, args] of [["trim_clip", { clipId: first, outPoint: 5 }], ["set_clip_speed", { clipId: first, speed: 0.5 }], ["move_clip", { clipId: second, startTime: 1 }], ["add_clip", { trackId, mediaId: "source-video", startTime: 2 }]] as const) {
+      const refused = await executeEditingTool(tool, args, session);
+      expect(refused, tool).toMatchObject({ ok: false, error: { unchanged: true, message: expect.stringMatching(/^Two clips on .* would overlap by [\d.]+ s/) } });
+      expect(refused.error!.hint).toContain({ trim_clip: "ripple: true", set_clip_speed: "slowing it down" }[tool as string] ?? "another track");
+      expect(spans()).toEqual([[first, 0, 3], [second, 3, 6]]);
+    }
+    const longer = await executeEditingTool("trim_clip", { clipId: first, outPoint: 5, ripple: true }, session);
+    expect(longer.summary).toMatch(/^The clip now runs from 0 to 5 s on .*\. The video is now 11 s long\.$/);
+    expect(spans()).toEqual([[first, 0, 5], [second, 5, 6]]);
   });
 
   it("refuses to close a gap that would cut into another track, and changes nothing", async () => {
@@ -213,7 +243,9 @@ describe("browser AI media and effect tools", () => {
     const { trackId } = data(await executeEditingTool("add_track", { trackType: "video" }, session));
     const a = data(await executeEditingTool("add_clip", { trackId, mediaId: "source-video", startTime: 0, outPoint: 2 }, session));
     const otherTrack = kind === "different-track" ? data(await executeEditingTool("add_track", { trackType: "video" }, session)).trackId : trackId;
-    const b = data(await executeEditingTool("add_clip", { trackId: otherTrack, mediaId: "source-video", startTime: kind === "gap" ? 4 : kind === "overlap" ? 1 : 2, outPoint: 2 }, session));
+    const b = data(await executeEditingTool("add_clip", { trackId: otherTrack, mediaId: "source-video", startTime: kind === "gap" ? 4 : 2, outPoint: 2 }, session));
+    // The tools refuse to make an overlap, but a project can arrive with one.
+    if (kind === "overlap") await session.applyAction({ type: "clip/move", id: "overlap", timestamp: 0, params: { clipId: b.clipId, startTime: 1 } });
     const before = createPortableEdit(session.getProject());
     const result = await executeEditingTool("add_transition", { clipAId: a.clipId, clipBId: kind === "missing" ? "missing" : kind === "same-clip" ? a.clipId : b.clipId, transitionType: "crossfade", duration: 1 }, session);
     expect(result).toMatchObject({ ok: false, error: { recoverable: true } });

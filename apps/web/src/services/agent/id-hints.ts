@@ -1,4 +1,5 @@
 import type { Project } from "@openreel/core";
+import { editId, type EditSchema } from "@openreel/core/editing/safe-json";
 
 type Kind = "clip" | "text overlay" | "track" | "media item";
 interface Known { kind: Kind; id: string; label: string }
@@ -16,6 +17,14 @@ function knownIds(project: Project): Known[] {
     ...tracks.map((track): Known => ({ kind: "track", id: track.id, label: `${track.name.slice(0, 60)}, ${track.type}` })),
     ...media.map((item): Known => ({ kind: "media item", id: item.id, label: item.name.slice(0, 60) })),
   ];
+}
+
+/** Small models put quotes or spaces inside an ID. No ID has any, so the meaning is clear. Everything else stays as it was written. */
+export function cleanIds<T>(value: T, schema: EditSchema | undefined): T {
+  if (typeof value === "string") return (schema?.pattern === editId.pattern ? value.replace(/^[\s"'`]+|[\s"'`]+$/g, "") : value) as T;
+  if (Array.isArray(value)) return value.map((item) => cleanIds(item, schema?.items)) as T;
+  if (!value || typeof value !== "object" || !schema?.properties) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, Object.hasOwn(schema.properties!, key) ? cleanIds(item, schema.properties![key]) : item])) as T;
 }
 
 /**
