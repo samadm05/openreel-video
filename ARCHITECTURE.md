@@ -47,6 +47,7 @@ Keys go from the browser to the provider the user chose. They are held in memory
 - Results are in **source seconds**, so they stay valid however a clip is cut.
 - They are cached in IndexedDB by content hash and `MEDIA_ANALYSIS_VERSION`. Renaming or duplicating a file does not repeat the work.
 - Transcripts live in the existing source-transcript store. There is no second transcript format.
+- The speech worker cuts a recording into pieces of at most 28 seconds where it is quiet (`speech-windows.ts`), transcribes each once with word times, and trims every word to the sound in it (`whisper-words.ts`).
 - Search matches words, simple word forms and measured properties such as dark or still. It is not semantic and says so.
 - Picture content is only known if a vision model described it (`describe_footage`) or the user did.
 
@@ -76,5 +77,6 @@ The Create panel (`services/first-cut/create-cut.ts`) and the assistant's `creat
 - **Reuse sequences for versions.** Separate projects would have duplicated media and lost shared undo.
 - **Exact ranges by default.** When a model picks source ranges they are used as given. Padding them leaked a frame of the neighbouring shot.
 - **One drawing path for captions.** Preview and export both call `drawCaption` with the time, so a caption animation cannot exist in only one of them.
+- **Cut speech at pauses, not in overlapping pieces.** The model library can stitch overlapping pieces by itself. That wrote sentences twice in one sample, and with word times it lost more than half the words of a five-minute one.
 - **Prepare first, then edit.** Analysis and transcription can take minutes and change nothing. The edit is planned afterwards against the project as it is at that moment.
 - **No engagement predictions.** Scores rank passages against each other and are described that way.

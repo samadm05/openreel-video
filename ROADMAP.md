@@ -15,7 +15,7 @@ Ordered work for this fork. Status of single features is in [FEATURES.md](FEATUR
 ## Next, in order
 
 1. **Try a live provider.** Run the acceptance request from AGENTS.md ("30-second ad with a strong hook, fast cuts, animated captions, and a CTA", then two follow-ups) with a real key. Fix what the scripted tests could not show. *Needs: an API key and the cost approved by the user.*
-2. **Verify transcription.** Run the Create panel on real speech with the speech model downloaded. *Needs: network access to `huggingface.co`, or a local model file.*
+2. **Try real recordings.** Phone and camera footage with accents, echo, music and several speakers. Transcription and cutting were checked on synthetic speech only. *Needs: footage from the user.*
 3. **Give MCP and the headless runner the footage tools.** Move the tool bodies behind the shared registry in `packages/agent`.
 4. **Reference pacing.** Measure shot lengths, brightness and caption density of a video the user supplies, and offer them as settings.
 5. **Semantic search.** An embedding adapter behind the existing search, local first and optional.

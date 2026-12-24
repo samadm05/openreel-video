@@ -48,7 +48,8 @@ Upstream capabilities were audited from code, tests and [docs/known-limitations.
 | Area | Status | Notes |
 | --- | --- | --- |
 | Shots, picture quality, motion, sound activity | Verified | On device, cached by content |
-| Transcription with word times | Implemented | Model download blocked here, so **not verified** |
+| Transcription with word times | Verified | `create-from-speech`, with both speech models on synthetic English speech. Not tried on real recordings |
+| Spoken language detected by itself | Implemented | Right for English, French, German and Spanish samples outside the app. Auto Captions still asks for the language |
 | Speaker labels | Implemented | Upstream diarization |
 | What is in the picture | Partial | Needs a vision model or the user to describe it |
 | Footage search | Verified | Words and measured looks. Semantic search is planned |

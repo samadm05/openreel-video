@@ -17,7 +17,7 @@ Contracts of the tools available to the in-app assistant. The much larger deskto
 | `analyze_footage` | No | Shots, picture quality, motion and sound activity for chosen media, in source seconds. Runs on the device and is cached. |
 | `describe_footage` | No (saved with the analysis) | Stores what a vision model saw in a source range. This is what makes picture search possible. |
 | `search_footage` | No | Word search over transcripts, descriptions, measured looks and file names. Returns source ranges and why each matched. |
-| `transcribe_media` | No (saved with the media) | On-device speech to text with word times. Asks first when a model must be downloaded. |
+| `transcribe_media` | No (saved with the media) | On-device speech to text with word times. `model`: accurate (default) or fast. Asks first when a model must be downloaded. |
 | `get_media_transcript` | No | Pages of an existing transcript. |
 | `find_highlights` | No | Self-contained passages with reasons. Scores compare passages; they do not predict views. |
 

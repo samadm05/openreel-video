@@ -36,6 +36,7 @@ cd apps/web && pnpm exec playwright test --project gpu --trace off e2e/create-fi
 | `OPENREEL_E2E_LOCAL_FFMPEG=1` | Serve the ffmpeg core from `node_modules` when `unpkg.com` is blocked. |
 | `OPENREEL_E2E_PERSON_MODEL=<directory>` | Serve the person detector from `node_modules` and its two `.tflite` models from this directory when the CDNs are blocked. |
 | `OPENREEL_E2E_PERSON_IMAGE=<file>` | A photo of one person for `create-people-framing.spec.ts`. Without it the test is skipped. |
+| `OPENREEL_E2E_SPEECH=fast` or `accurate` | Run `create-from-speech.spec.ts` with the real speech model from `huggingface.co` (100 or 760 MB). |
 | `OPENREEL_E2E_DIST` | Test a production bundle built with `VITE_OPENREEL_E2E=1`. Use this for long runs: editing sources reloads the dev server mid-test. |
 | `OPENREEL_E2E_EXPORT_AD=1` | Also export the 30-second ad in `create-first-cut.spec.ts`. Slow without a GPU. |
 
@@ -64,13 +65,26 @@ The three failures were transcript exports that fetch the ffmpeg core from `unpk
 | Check | Result |
 | --- | --- |
 | Typecheck, lint, translations, production build | Pass. Lint reports warnings only |
-| Unit tests | core 7208, web 3673, desktop 822, agent 729, image 82, studio 69, image-core 60, collab 44, fxpkg 39, cloud 27, i18n 26, agent-runner 21, creation 7. All passed; 344 skipped by their own conditions, as before |
+| Unit tests | core 7209, web 3688, desktop 822, agent 729, image 82, studio 69, image-core 60, collab 44, fxpkg 39, cloud 27, i18n 26, agent-runner 21, creation 7. All passed; 344 skipped by their own conditions, as before |
 | End-to-end, existing tests | 73 passed, 1 skipped. Three of them, the transcript exports, need the dev server as noted above |
-| End-to-end, new tests | `agent-review`, `create-first-cut` (2), `caption-animation-parity`, `create-people-framing`: all passed |
+| End-to-end, new tests | `agent-review`, `create-first-cut` (2), `caption-animation-parity`, `create-people-framing`, `create-from-speech` (once with each speech model): all passed |
 
 The 30-second ad was exported in full: 1080×1920 H.264 with AAC sound. At four moments the preview and the exported file differ by less than 5 out of 255 on average.
 
 `create-people-framing` ran with the real detector, on a portrait placed in a wide frame. The detector runtime came from `node_modules` and the models from their official address.
+
+### Transcription
+
+Measured against synthetic speech with known word times: five minutes, 684 words.
+
+| | Words found | Word start, median error | Largest error |
+| --- | --- | --- | --- |
+| Before, fast model | 649 | 0.43 s | 12.21 s |
+| Now, fast model | 659 | 0.08 s | 0.38 s |
+| Now, fast model, with noise | 621 | 0.08 s | 0.39 s |
+| Now, accurate model | 678 | 0.04 s | 0.39 s |
+
+On a shorter sample of 46 seconds, the old way also wrote two sentences twice.
 
 ## Acceptance scenarios
 
@@ -78,7 +92,7 @@ The 30-second ad was exported in full: 1080×1920 H.264 with AAC sound. At four 
 | --- | --- | --- | --- |
 | A | Import, trim, text, audio, transition, export | Verified | `edit-integrity`, `prod-smoke`, `export-queue`, `social-audio-export` |
 | B | A request in plain words changes real clips | Verified with a scripted model; **not with a live provider** | `agent-review`, `agent-visual-edit` |
-| C | Raw business footage to a 30-second vertical ad | Verified with an imported transcript; **automatic transcription not verified here** | `create-first-cut` |
+| C | Raw business footage to a 30-second vertical ad | Verified on synthetic footage and speech | `create-first-cut`, `create-from-speech` |
 | D | Delete a transcript sentence, stay in sync, undo | Verified | `transcript`, `source-transcripts` |
 | E | Long recording to several shorts | Verified with an imported transcript | `create-first-cut` |
 | F | Failed or cancelled batch leaves the project alone | Verified | `agent-review`, `chat-store.test.ts`, `WorkspaceCreatePanel.test.tsx` |
@@ -89,7 +103,8 @@ The 30-second ad was exported in full: 1080×1920 H.264 with AAC sound. At four 
 ## Not verified
 
 - **Any live AI provider.** No key was available. All assistant tests use a scripted model.
-- **Automatic transcription.** The speech model is hosted on `huggingface.co`, which this environment blocks. Tests import a transcript instead.
+- **Real recordings.** Speech was synthetic, in one English voice, clean and with added noise. Accents, echo, music and several speakers were not tried.
+- **The speech model on a real graphics card.** Only the processor path ran here.
 - **Real camera footage, hardware encoders, Safari, Firefox, Apple Silicon and Windows** were not exercised by this fork.
 
 ## Known issues
