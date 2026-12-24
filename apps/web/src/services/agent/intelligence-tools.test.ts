@@ -218,7 +218,9 @@ describe("chat tools that understand footage", () => {
     await run("transcribe_media", { mediaIds: ["talk"] }, session);
     expect(await run("create_first_cut", { ...ask, approach: "montage" }, session)).toMatchObject({ ok: false, error: { message: expect.stringMatching(/montage leaves the speech out/) } });
     expect(JSON.stringify(session.getProject().timeline)).toBe(before);
-    expect((await run("create_first_cut", ask, session)).summary).toMatch(/\d+ captions$/);
+    // The b-roll has street noise that nobody transcribed. That is no reason to stop: there are words to caption.
+    getMediaIntelligenceStore().setState((state) => { const e = state.entries.broll!; return { entries: { ...state.entries, broll: { ...e, analysis: { ...e.analysis!, audio: { ...e.analysis!.audio!, activity: [{ start: 0, end: 4 }] } } } } }; });
+    expect((await run("create_first_cut", ask, session)).summary).toMatch(/\d+ captions/);
   });
 
   it("makes a finished cut calmer in one step and says how long it is now", async () => {

@@ -44,8 +44,23 @@ export interface SpeechScoringOptions {
   readonly maxPause?: number;
 }
 
+/** A line said twice in a row without a stop between: the first go is the retake. */
+function repeatedWords(words: readonly TranscriptWord[]): TranscriptWord[] {
+  const said = words.map((w) => w.text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ""));
+  const first: TranscriptWord[] = [];
+  for (let i = 0; i < words.length; i++) {
+    for (let n = Math.min(20, Math.floor((words.length - i) / 2)); n >= 4; n--) {
+      if (!said.slice(i, i + n).every((word, k) => word === said[i + n + k])) continue;
+      first.push(...words.slice(i, i + n));
+      i += n - 1;
+      break;
+    }
+  }
+  return first;
+}
+
 function spokenRanges(words: readonly TranscriptWord[], maxPause: number): { start: number; end: number }[] {
-  const drop = new Set(findFillerWords(words, HESITATIONS).flatMap((f) => words.slice(f.wordStart, f.wordEnd + 1).map((w) => w.id)));
+  const drop = new Set([...findFillerWords(words, HESITATIONS).flatMap((f) => words.slice(f.wordStart, f.wordEnd + 1)), ...repeatedWords(words)].map((w) => w.id));
   const ranges: { start: number; end: number }[] = [];
   let broken = true;
   for (const word of words) {

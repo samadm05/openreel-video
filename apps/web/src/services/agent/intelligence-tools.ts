@@ -368,8 +368,8 @@ export const INTELLIGENCE_TOOLS: Record<string, IntelligenceTool> = {
       const finish = finishFrom(args);
       const missing = unheard(entries).slice(0, 20), captioned = (args.captions as { enabled?: boolean } | undefined)?.enabled === true;
       const names = missing.map((e) => e.mediaName).join(", ");
-      // A cut without the words, and captions left out in silence, are not what was asked for.
-      if (captioned && missing.length) throw new Error(`Captions need a transcript, and ${names} ${missing.length === 1 ? "has" : "have"} sound that is not transcribed. Call transcribe_media with mediaIds ${missing.map((e) => e.mediaId).join(", ")}, then make the cut${args.approach === "montage" ? " without approach: a montage leaves the speech out" : ""}. For a cut without words, leave out captions.`);
+      // A cut without the words, and captions left out in silence, are not what was asked for. Next to transcribed speech, other sound is mostly the street behind the b-roll.
+      if (captioned && missing.length && !entries.some((e) => e.transcript?.words.length)) throw new Error(`Captions need a transcript, and ${names} ${missing.length === 1 ? "has" : "have"} sound that is not transcribed. Call transcribe_media with mediaIds ${missing.map((e) => e.mediaId).join(", ")}, then make the cut${args.approach === "montage" ? " without approach: a montage leaves the speech out" : ""}. For a cut without words, leave out captions.`);
       if (captioned && args.approach === "montage" && entries.some((e) => e.transcript?.words.length)) throw new Error("A montage leaves the speech out, so there is nothing to caption. Leave out approach to build the cut on the speech, or leave out captions.");
       let beats: readonly number[] | undefined;
       if (finish.musicMediaId) { const { analyzeBeats } = await import("../media-intelligence/beats"); const music = await analyzeBeats(mediaOf(project, finish.musicMediaId)).catch(() => null); if (music && music.confidence >= 0.3) beats = music.beats; }
@@ -381,7 +381,7 @@ export const INTELLIGENCE_TOOLS: Record<string, IntelligenceTool> = {
       const people = await framePeople(project, finish, make().cuts, { signal: session.signal });
       const result = make(people.framing);
       session.replaceDraft(result.project, { rich: true });
-      return ok(`Made ${plural(result.cuts.length, "cut")}. ${result.cuts.map(cutSummary).join("; ")}${names && args.approach !== "montage" ? `. ${names} is not transcribed, so its words are not used` : ""}`, { cuts: result.cuts.map(describeCut), openSequenceId: result.project.activeSequenceId ?? null, ...describePeople(people), ...(problems.length ? { problems } : {}) });
+      return ok(`Made ${plural(result.cuts.length, "cut")}. ${result.cuts.map(cutSummary).join("; ")}${names && args.approach !== "montage" ? `. ${names} ${missing.length === 1 ? "is not transcribed, so its words are" : "are not transcribed, so any words in them are"} not used` : ""}`, { cuts: result.cuts.map(describeCut), openSequenceId: result.project.activeSequenceId ?? null, ...describePeople(people), ...(problems.length ? { problems } : {}) });
     },
   },
   build_sequence: {

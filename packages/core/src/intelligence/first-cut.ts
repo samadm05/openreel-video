@@ -256,8 +256,8 @@ function planTalking(entries: readonly FootageEntry[], brief: FirstCutBrief, goa
     const hold = Math.min(left, CLOSING_SHOT.max);
     const speaking = new Set(spoken.map((e) => e.mediaId));
     closing = shotWindows(entries.filter((e) => !speaking.has(e.mediaId)), hold, goal)
-      .filter((w) => w.talking < 0.5 && w.end - w.start >= hold - 0.05)
-      .sort((a, b) => STAGE_RANK[b.stage] - STAGE_RANK[a.stage] || b.score - a.score || a.order - b.order || a.start - b.start)[0];
+      .filter((w) => w.end - w.start >= hold - 0.05)
+      .sort((a, b) => +(a.talking >= 0.5) - +(b.talking >= 0.5) || STAGE_RANK[b.stage] - STAGE_RANK[a.stage] || b.score - a.score || a.order - b.order || a.start - b.start)[0];
     if (closing) {
       const image = closing.entry.mediaType === "image";
       segments.push({
@@ -275,12 +275,12 @@ function planTalking(entries: readonly FootageEntry[], brief: FirstCutBrief, goa
   const speakers = new Set(spoken.map((e) => e.mediaId));
   const length = SHOT_SECONDS[brief.pacing];
   // The picture that closes the cut is not shown before it.
-  const pool = shotWindows(entries.filter((e) => !speakers.has(e.mediaId)), length, goal, closing).filter((w) => w.talking < 0.5)
+  const pool = shotWindows(entries.filter((e) => !speakers.has(e.mediaId)), length, goal, closing)
     .sort((a, b) => b.score - a.score || a.order - b.order || a.start - b.start);
-  // One picture from every clip before a second from any of them.
+  // One picture from every clip before a second from any of them. Sound nobody has listened to may be a person talking, or just the street: those clips come last in a round.
   const turn = new Map<string, number>();
   const cutaways = pool.map((window) => { const round = turn.get(window.entry.mediaId) ?? 0; turn.set(window.entry.mediaId, round + 1); return { window, round }; })
-    .sort((a, b) => a.round - b.round).map(({ window }) => window);
+    .sort((a, b) => a.round - b.round || +(a.window.talking >= 0.5) - +(b.window.talking >= 0.5)).map(({ window }) => window);
   const gap = CUTAWAY_AFTER[brief.pacing];
   const opens = Math.max(2.5, segments.find((s) => s.role !== "hook")?.start ?? 2.5) + 0.8;
   const words = segments.flatMap((segment) => (entries[order.get(segment.mediaId)!].transcript?.words ?? [])

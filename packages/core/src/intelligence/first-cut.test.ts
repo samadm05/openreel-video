@@ -52,6 +52,20 @@ describe("talking first cut", () => {
     const cta = plan.titles[1];
     expect(cta.start + cta.duration).toBeCloseTo(plan.duration, 5);
   });
+  it("shows every clip once before any clip twice, also when its sound was never listened to", () => {
+    const street = (id: string) => entry(id, 12, { analysis: { ...analysis(12), audio: { ...analysis(12).audio!, activity: [{ start: 0, end: 12 }] } } });
+    const broll = planFirstCut([footage[0], street("washing"), entry("quiet", 12)], brief({ pacing: "fast", targetDuration: 30 })).segments.filter((s) => s.layer === "overlay").sort((a, b) => a.start - b.start);
+    expect(broll.slice(0, 2).map((s) => s.mediaId)).toEqual(["quiet", "washing"]);
+    expect(broll.every((s) => !s.keepAudio)).toBe(true);
+  });
+  it("keeps the second go of a line that is said twice in a row", () => {
+    const twice = speak(["We are getting ready to put the decals on we are getting ready to put the decals on for the opening."]);
+    const [line] = scoreSpeech("talk", twice.transcript);
+    expect(line.ranges).toHaveLength(1);
+    expect(line.ranges[0].start).toBeCloseTo(line.words[9].start, 5);
+    const [plain] = scoreSpeech("talk", speak(["We clean and we clean and then we clean again."]).transcript);
+    expect(plain.ranges[0].start).toBeCloseTo(plain.words[0].start, 5);
+  });
   it("shows the problem before the result, whatever order the clips were added in", () => {
     const pictures = [entry("clean", 12, { mediaName: "after-clean-window.mp4", analysis: analysis(12, { shots: [shot(0, 12, { quality: 0.95 })] }) }), entry("dirty", 12, { mediaName: "before-dirty-window.mp4", analysis: analysis(12, { shots: [shot(0, 12, { quality: 0.5 })] }) })];
     const broll = planFirstCut([footage[0], ...pictures], brief({ pacing: "fast", targetDuration: 30 })).segments.filter((s) => s.layer === "overlay").sort((a, b) => a.start - b.start);
