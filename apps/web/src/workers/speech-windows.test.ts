@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { soundTrimmer, speechWindows } from "./speech-windows";
+import { middlePause, soundTrimmer, speechWindows } from "./speech-windows";
 
 const RATE = 1000;
 /** Sound (a tone) in the given seconds, near silence elsewhere. */
@@ -58,6 +58,13 @@ describe("speechWindows", () => {
   });
 });
 
+it("middlePause cuts in the quietest moment of the middle half", () => {
+  expect(middlePause(recording(20, [[0, 2], [3, 11.5], [12.5, 20]], 0.01), RATE) / RATE).toBeCloseTo(12.4, 0);
+  const steady = middlePause(recording(20, [[0, 20]]), RATE) / RATE;
+  expect(steady).toBeGreaterThanOrEqual(5);
+  expect(steady).toBeLessThanOrEqual(15.1);
+});
+
 describe("soundTrimmer", () => {
   const samples = recording(10, [[1, 2], [3, 3.4], [3.5, 4], [4.6, 4.7]], 0.001);
   const trim = soundTrimmer(samples, RATE);
@@ -75,5 +82,19 @@ describe("soundTrimmer", () => {
   it("leaves a word alone when it is loud throughout or nothing is heard", () => {
     expect(trim(1.2, 1.6)).toEqual([1.2, 1.6]);
     expect(trim(7, 8)).toEqual([7, 8]);
+  });
+  it("gives a word the time it can take when the pause before it is as loud as the voice", () => {
+    const street = soundTrimmer(recording(12, [[0, 12]]), RATE);
+    const [start, end] = street(1, 9, 2);
+    expect(end).toBe(9);
+    expect(start).toBeCloseTo(8.64, 2);
+    // A slow word is not cut short, and without the letters nothing is assumed.
+    expect(street(3, 4.1, 7)).toEqual([3, 4.1]);
+    expect(street(1, 9)).toEqual([1, 9]);
+  });
+  it("puts the last word where the sound is, since the pause may be behind it", () => {
+    const samples = recording(12, [[2, 2.5]], 0.1);
+    expect(soundTrimmer(samples, RATE)(2, 6, 4, true)).toEqual([2, 2.52]);
+    expect(soundTrimmer(samples, RATE)(2, 6, 4, false)[1]).toBe(6);
   });
 });

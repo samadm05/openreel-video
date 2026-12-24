@@ -8,12 +8,26 @@ const SENTENCE_END = /[.!?…。！？]["')\]”’»]*$/;
 const PAUSE = 0.8;
 const MAX_WORDS = 30;
 const SHORTEST = 0.04;
+/** Nobody says this many words in a second. The model lost the thread and put the words anywhere. */
+const FASTEST = 9;
+const RUSH = 6;
+
+/** Whether the word times can be true. Lost ones are missing, or many words at one moment, often after the end of the piece. */
+export function wordTimesHold(chunks: readonly WhisperChunk[], length: number): boolean {
+  const starts = chunks.filter((c) => /[\p{L}\p{N}]/u.test(c.text)).map((c) => c.timestamp[0]);
+  if (starts.length < RUSH) return true;
+  const known = starts.filter((s): s is number => s !== null && s < length);
+  if (known.length < starts.length * 0.7) return false;
+  const rushed = new Set<number>();
+  for (let i = RUSH - 1; i < known.length; i++) if (known[i] - known[i - RUSH + 1] < (RUSH - 1) / FASTEST) for (let k = i - RUSH + 1; k <= i; k++) rushed.add(k);
+  return rushed.size < known.length * 0.3;
+}
 
 /**
  * Words of one piece of the recording, which starts at `offset` and lasts `length` seconds: in order, inside the piece,
  * never overlapping. `heard` narrows a word to the sound in it, in seconds of the recording.
  */
-export function phrasesFromWords(chunks: readonly WhisperChunk[], offset: number, length: number, heard?: (start: number, end: number) => [number, number]): WhisperPhrase[] {
+export function phrasesFromWords(chunks: readonly WhisperChunk[], offset: number, length: number, heard?: (start: number, end: number, letters: number, last: boolean) => [number, number]): WhisperPhrase[] {
   // `raw` keeps the spacing of the model: languages written without spaces have none between words.
   const words: Array<{ raw: string; start: number; end: number }> = [];
   for (const { text, timestamp } of chunks) {
@@ -25,8 +39,8 @@ export function phrasesFromWords(chunks: readonly WhisperChunk[], offset: number
     if (last && last.end > start) last.end = start;
     words.push({ raw: text, start, end });
   }
-  if (heard) for (const word of words) {
-    const [start, end] = heard(offset + word.start, offset + word.end);
+  if (heard) for (const [i, word] of words.entries()) {
+    const [start, end] = heard(offset + word.start, offset + word.end, word.raw.replace(/[^\p{L}\p{N}]+/gu, "").length, i === words.length - 1);
     if (end - start >= SHORTEST) { word.start = start - offset; word.end = end - offset; }
   }
   const phrases: WhisperPhrase[] = [];
@@ -46,6 +60,20 @@ export function phrasesFromWords(chunks: readonly WhisperChunk[], offset: number
     if (!next || SENTENCE_END.test(word.raw.trim()) || next.start - word.end >= PAUSE || open.length >= MAX_WORDS) close();
   });
   return phrases;
+}
+
+/** The part of the speech model that turns attention into word times. */
+export interface WordAligner { _extract_token_timestamps(outputs: unknown, heads: unknown, frames?: number | null, precision?: number): unknown }
+/** The library version that is known to need `cropAttentionToSound`. Check it again after an upgrade. */
+export const CROPS_TOO_LATE = "3.8.1";
+
+/**
+ * The library counts a recording in steps of 10 ms and crops the attention, which has steps of 20 ms, to that number. A
+ * piece under 30 seconds is therefore aligned to twice its length, and its words end up in the empty part after it.
+ */
+export function cropAttentionToSound(model: WordAligner): void {
+  const align = model._extract_token_timestamps.bind(model);
+  model._extract_token_timestamps = (outputs, heads, frames, precision) => align(outputs, heads, frames == null ? frames : Math.ceil(frames / 2), precision);
 }
 
 /** Phrases of one piece when the model gave phrase times only. */

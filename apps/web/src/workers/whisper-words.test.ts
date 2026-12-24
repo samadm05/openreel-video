@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { phrasesFromWords, phrasesWithoutWords } from "./whisper-words";
+import { describe, expect, it, vi } from "vitest";
+import webPackage from "../../package.json";
+import { cropAttentionToSound, CROPS_TOO_LATE, phrasesFromWords, phrasesWithoutWords, wordTimesHold } from "./whisper-words";
 
 const word = (text: string, start: number | null, end: number | null) => ({ text, timestamp: [start, end] as const });
 
@@ -34,6 +35,37 @@ describe("phrasesFromWords", () => {
 
   it("returns nothing for nothing", () => {
     expect(phrasesFromWords([word("  ", 0, 1)], 0, 2)).toEqual([]);
+  });
+});
+
+describe("cropAttentionToSound", () => {
+  it("aligns words to the length of the piece, in the 20 ms steps of the attention", () => {
+    const align = vi.fn();
+    const model = { _extract_token_timestamps: align };
+    cropAttentionToSound(model);
+    model._extract_token_timestamps("outputs", "heads", 760);
+    model._extract_token_timestamps("outputs", "heads", null, 0.02);
+    expect(align.mock.calls).toEqual([["outputs", "heads", 380, undefined], ["outputs", "heads", null, 0.02]]);
+  });
+  it("is checked again when the library changes", () => {
+    // After an upgrade: does _extract_token_timestamps still crop to num_frames instead of half of it?
+    expect(webPackage.dependencies["@huggingface/transformers"]).toBe(CROPS_TOO_LATE);
+  });
+});
+
+describe("wordTimesHold", () => {
+  const line = (starts: Array<number | null>) => starts.map((start, i) => word(` w${i}`, start, start === null ? null : start + 0.2));
+  it("accepts ordinary and fast speech, and a few words at one moment", () => {
+    expect(wordTimesHold(line([0, 0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1]), 5)).toBe(true);
+    expect(wordTimesHold(line(Array.from({ length: 20 }, (_, i) => i * 0.15)), 5)).toBe(true);
+    expect(wordTimesHold(line([0, 0, 0]), 5)).toBe(true);
+    expect(wordTimesHold([], 5)).toBe(true);
+  });
+  it("rejects words that all fall at one moment, after the end, or nowhere", () => {
+    expect(wordTimesHold(line(Array.from({ length: 21 }, () => 17.98)), 18)).toBe(false);
+    expect(wordTimesHold(line(Array.from({ length: 21 }, () => 29.98)), 18)).toBe(false);
+    expect(wordTimesHold(line(Array.from({ length: 21 }, () => null)), 18)).toBe(false);
+    expect(wordTimesHold(line([0, 0.4, 0.8, 1.2, 1.6, 2, ...Array.from({ length: 12 }, () => 9)]), 18)).toBe(false);
   });
 });
 

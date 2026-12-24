@@ -8,9 +8,9 @@ import {
   isWhisperModelKey,
   type WhisperModelKey,
 } from "./whisper-models";
-import { soundTrimmer, speechWindows } from "./speech-windows";
+import { middlePause, soundTrimmer, speechWindows } from "./speech-windows";
 import { ortWasmPathsFor, pickOnnxThreads } from "./whisper-threads";
-import { phrasesFromWords, phrasesWithoutWords, type WhisperChunk, type WhisperPhrase } from "./whisper-words";
+import { cropAttentionToSound, CROPS_TOO_LATE, phrasesFromWords, phrasesWithoutWords, wordTimesHold, type WhisperChunk, type WhisperPhrase, type WordAligner } from "./whisper-words";
 
 const MODEL_HOST = "https://huggingface.co/";
 
@@ -43,15 +43,20 @@ interface WhisperOutput {
 interface WhisperPipeline {
   (audio: Float32Array, options: Record<string, unknown>): Promise<WhisperOutput | WhisperOutput[]>;
   processor: (audio: Float32Array) => Promise<{ input_features: Tensor }>;
-  model: ((inputs: Record<string, Tensor>) => Promise<{ logits: Tensor }>) & {
+  model: ((inputs: Record<string, Tensor>) => Promise<{ logits: Tensor }>) & WordAligner & {
     generation_config?: { lang_to_id?: Record<string, number>; decoder_start_token_id?: number } | null;
   };
 }
-const createPipeline = pipeline as unknown as (
+const openPipeline = pipeline as unknown as (
   task: string,
   model: string,
   options: Record<string, unknown>,
 ) => Promise<WhisperPipeline>;
+const createPipeline: typeof openPipeline = async (...args) => {
+  const transcriber = await openPipeline(...args);
+  if (env.version === CROPS_TOO_LATE) cropAttentionToSound(transcriber.model);
+  return transcriber;
+};
 interface LoadedWhisperModel {
   readonly transcriber: WhisperPipeline;
   readonly backend: "webgpu" | "wasm";
@@ -132,6 +137,8 @@ function loadModel(
 }
 
 const SAMPLE_RATE = 16_000;
+/** Seconds a piece needs for a second try in two halves. */
+const SPLIT_FROM = 8;
 /** Listening to a few places is enough to tell the language. */
 const LANGUAGE_SAMPLES = 3;
 
@@ -166,15 +173,25 @@ async function transcribe(transcriber: WhisperPipeline, audio: Float32Array, lan
     return (Array.isArray(output) ? output[0] : output).chunks ?? [];
   };
   const heard = soundTrimmer(audio, SAMPLE_RATE);
-  const phrases: WhisperPhrase[] = [];
-  for (const [index, { start, end }] of windows.entries()) {
+  const listen = async (start: number, end: number, split: boolean): Promise<WhisperPhrase[]> => {
     const piece = audio.subarray(start, end), offset = start / SAMPLE_RATE, length = piece.length / SAMPLE_RATE;
     try {
-      phrases.push(...phrasesFromWords(await run(piece, "word"), offset, length, heard));
+      const words = await run(piece, "word");
+      if (wordTimesHold(words, length)) return phrasesFromWords(words, offset, length, heard);
+      // The model lost the thread, often over a line that is said again and again. In shorter pieces it mostly finds it.
+      if (split && length >= SPLIT_FROM) {
+        const middle = start + middlePause(piece, SAMPLE_RATE);
+        return [...(await listen(start, middle, false)), ...(await listen(middle, end, false))];
+      }
+      throw new Error("The word times do not fit the recording.");
     } catch (error) {
       console.warn("[Whisper] No word times for this part; using phrase times", error);
-      phrases.push(...phrasesWithoutWords(await run(piece, true), offset, length));
+      return phrasesWithoutWords(await run(piece, true), offset, length);
     }
+  };
+  const phrases: WhisperPhrase[] = [];
+  for (const [index, { start, end }] of windows.entries()) {
+    phrases.push(...(await listen(start, end, true)));
     onProgress((index + 1) / windows.length);
   }
   return phrases;
