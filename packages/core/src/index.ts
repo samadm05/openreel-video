@@ -181,6 +181,7 @@ export { prepareClipSplit } from "./editing/clip-fragments";
 export { planTrackSelect, type TrackSelectItem, type TrackSelectKind, type TrackSelectOptions } from "./editing/track-select";
 export { zoomAtPoint, zoomToRange, type ViewState, type ZoomLimits } from "./editing/timeline-view";
 export { planRippleDelete, planCloseGap, planCloseGapBeforeClip, planRemoveGaps, planSilenceCut } from "./editing/ripple-delete";
+export { planRetimeClips, type SourceRange } from "./editing/retime-track";
 export { planClipDropResolution, clipDropOptionsFromModifiers, snapshotClipOrigins, type ClipDropMode, type ClipDropOptions, type ClipOrigin } from "./editing/clip-drop";
 export { planClipSpeedEdit, prepareMultiRateStretch, type MultiRateStretch, resolveClipRate, type ClipSpeedEdit, type ClipSpeedOptions } from "./editing/clip-speed-edit";
 export { planRippleTrimToPlayhead, type RippleTrimToPlayheadOptions } from "./editing/ripple-trim-playhead";

@@ -57,6 +57,18 @@ describe("talking first cut", () => {
     const broll = planFirstCut([footage[0], ...pictures], brief({ pacing: "fast", targetDuration: 30 })).segments.filter((s) => s.layer === "overlay").sort((a, b) => a.start - b.start);
     expect(broll.slice(0, 2).map((s) => s.mediaId)).toEqual(["dirty", "clean"]);
   });
+  it("closes on the result, silent and unseen until then, when the words stop short of the length asked for", () => {
+    const spoken = planFirstCut(footage, brief({ targetDuration: 60 })).duration;
+    const asked = brief({ targetDuration: spoken + 3, pacing: "fast" });
+    const plan = planFirstCut(footage, { ...asked, ctaText: "Get a free quote" });
+    const closing = plan.segments.find((s) => s.start + s.duration === plan.duration)!;
+    expect(plan.duration).toBeCloseTo(spoken + 3, 1);
+    expect(closing).toMatchObject({ mediaId: "after", layer: "main", role: "closer", keepAudio: false });
+    expect(plan.segments.filter((s) => s !== closing && s.mediaId === closing.mediaId && s.sourceStart < closing.sourceEnd && s.sourceEnd > closing.sourceStart)).toEqual([]);
+    expect(contiguous(plan.segments)).toBeCloseTo(plan.duration, 5);
+    // Without a call to action the cut still ends with the last words.
+    expect(planFirstCut(footage, asked).duration).toBeCloseTo(spoken, 5);
+  });
   it("shows a cutaway while its subject is mentioned and says so", () => {
     const pictures = [entry("street", 12, { mediaName: "street.mp4" }), entry("frames", 12, { mediaName: "C0042.mp4", analysis: analysis(12, { notes: [note(0, 12, "Wiping the sills with a cloth")] }) })];
     const plan = planFirstCut([footage[0], ...pictures], brief({ targetDuration: 30 }));

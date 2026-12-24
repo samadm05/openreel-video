@@ -7,6 +7,7 @@ export * from "./footage-search";
 export * from "./speech-scoring";
 export * from "./first-cut";
 export * from "./first-cut-build";
+export * from "./soften-cuts";
 export * from "./framing";
 export * from "./project-diff";
 export * from "./timeline-speech";

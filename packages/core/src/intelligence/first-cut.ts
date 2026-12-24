@@ -124,6 +124,8 @@ const describe = (window: ShotWindow, role: FirstCutRole): string => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
+/** Seconds a closing picture may fill after the last words. */
+const CLOSING_SHOT = { min: 1, max: 4 };
 const STAGE_RANK: Record<Stage, number> = { before: 0, during: 1, after: 2 };
 const hasStory = (windows: readonly ShotWindow[]) => windows.some((w) => w.stage === "before") && windows.some((w) => w.stage === "after");
 /** Footage order, except that a before/after story runs from the problem to the result. */
@@ -244,13 +246,35 @@ function planTalking(entries: readonly FootageEntry[], brief: FirstCutBrief, goa
       cursor += to - from;
     });
   });
+  const spokenEnd = cursor;
+  // The words rarely end on the requested second. With a call to action, the rest is one more picture under it.
+  const left = brief.targetDuration - cursor;
+  let closing: ShotWindow | undefined;
+  if (brief.ctaText?.trim() && left >= CLOSING_SHOT.min) {
+    const hold = Math.min(left, CLOSING_SHOT.max);
+    const speaking = new Set(spoken.map((e) => e.mediaId));
+    closing = shotWindows(entries.filter((e) => !speaking.has(e.mediaId)), hold, goal)
+      .filter((w) => w.talking < 0.5 && w.end - w.start >= hold - 0.05)
+      .sort((a, b) => STAGE_RANK[b.stage] - STAGE_RANK[a.stage] || b.score - a.score || a.order - b.order || a.start - b.start)[0];
+    if (closing) {
+      const image = closing.entry.mediaType === "image";
+      segments.push({
+        mediaId: closing.entry.mediaId, mediaType: image ? "image" : "video", sourceStart: image ? 0 : closing.start, sourceEnd: image ? hold : closing.end,
+        start: cursor, duration: image ? hold : closing.end - closing.start, role: "closer", layer: "main", keepAudio: false,
+        reason: `Closing shot under the call to action: ${describe(closing, "closer").toLowerCase()}`,
+      });
+      cursor += segments[segments.length - 1].duration;
+    }
+  }
   if (cursor < brief.targetDuration * 0.75)
-    notices.push(`The useful speech adds up to ${cursor.toFixed(1)} s, short of the ${brief.targetDuration} s you asked for. Nothing was stretched or repeated to fill it.`);
+    notices.push(`The useful speech adds up to ${spokenEnd.toFixed(1)} s, short of the ${brief.targetDuration} s you asked for. Nothing was stretched or repeated to fill it.`);
 
   // Cutaways: pictures of the subject over long talking stretches, with the voice carrying on underneath.
   const speakers = new Set(spoken.map((e) => e.mediaId));
   const length = SHOT_SECONDS[brief.pacing];
   const pool = shotWindows(entries.filter((e) => !speakers.has(e.mediaId)), length, goal).filter((w) => w.talking < 0.5)
+    // The picture that closes the cut is not shown before it.
+    .filter((w) => !closing || w.entry !== closing.entry || (w.entry.mediaType !== "image" && (w.end <= closing.start || w.start >= closing.end)))
     .sort((a, b) => b.score - a.score || a.order - b.order || a.start - b.start);
   // One picture from every clip before a second from any of them.
   const turn = new Map<string, number>();
@@ -258,7 +282,7 @@ function planTalking(entries: readonly FootageEntry[], brief: FirstCutBrief, goa
     .sort((a, b) => a.round - b.round).map(({ window }) => window);
   const gap = CUTAWAY_AFTER[brief.pacing];
   const opens = Math.max(2.5, segments.find((s) => s.role !== "hook")?.start ?? 2.5) + 0.8;
-  const words = segments.flatMap((segment) => entries[order.get(segment.mediaId)!].transcript!.words
+  const words = segments.flatMap((segment) => (entries[order.get(segment.mediaId)!].transcript?.words ?? [])
     .filter((w) => w.start >= segment.sourceStart && w.start < segment.sourceEnd)
     .map((w) => ({ text: w.text, start: segment.start + w.start - segment.sourceStart })));
   const staged = hasStory(cutaways);
@@ -266,7 +290,7 @@ function planTalking(entries: readonly FootageEntry[], brief: FirstCutBrief, goa
     duration: Math.min(window.end - window.start, length), terms: describeWindow(window.entry, window.start, window.end).terms,
     source: window.entry.mediaId, rank: staged ? STAGE_RANK[window.stage] : 0,
   }));
-  for (const { index, start, duration, said } of placeCutaways(candidates, words, { from: opens, to: cursor - 1, gap })) {
+  for (const { index, start, duration, said } of placeCutaways(candidates, words, { from: opens, to: spokenEnd - 1, gap })) {
     const window = cutaways[index];
     const image = window.entry.mediaType === "image";
     segments.push({
