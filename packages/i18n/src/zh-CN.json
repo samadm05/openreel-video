@@ -7302,7 +7302,6 @@
   "Make first cut": "生成初剪",
   "Make {count} versions": "生成 {count} 个版本",
   "Moments found": "找到的片段",
-  "Needed for captions and for cutting to what is said. Runs on this device. The first time it downloads a speech model, and long clips take a while.": "用于生成字幕和按语音内容剪辑。在本设备上运行。首次使用会下载语音模型，较长的片段需要一些时间。",
   "New cuts use the logo, colors, font, call to action and caption style. The assistant follows all of it.": "新剪辑会使用标志、颜色、字体、行动号召和字幕样式。助手会遵循全部设置。",
   "No music": "无音乐",
   "Nothing matched. Search looks for words, not meaning.": "没有匹配项。搜索按词语匹配，而非含义。",
@@ -7313,7 +7312,6 @@
   "Opening titles, one per version": "开场标题，每个版本一行",
   "Optional": "可选",
   "Pace": "节奏",
-  "Passages are picked from what is said, so the recording is transcribed on this device first. The first time it downloads a speech model, and long recordings take a while.": "段落依据讲话内容挑选，因此会先在本设备上转录录像。首次使用会下载语音模型，较长的录像需要一些时间。",
   "Pictures": "画面",
   "Preferences you wrote or agreed to. They stay on this device and are sent to your model with each request.": "您写下或同意保存的偏好。它们保存在本设备上，并随每次请求发送给您的模型。",
   "Saved preferences": "已保存的偏好",
@@ -7361,5 +7359,11 @@
   "Same": "相同",
   "Keep people in frame": "让人物保持在画面内",
   "When the shape crops the picture. Runs on this device. The first time it downloads a person detector.": "当画面比例会裁切图像时使用。在本设备上运行，首次使用会下载人物检测模型。",
-  "Framed around people in {count} shots.": "已围绕人物构图的镜头：{count} 个。"
+  "Framed around people in {count} shots.": "已围绕人物构图的镜头：{count} 个。",
+  "Needed for captions and for cutting to what is said. Runs on this device.": "用于生成字幕和按语音内容剪辑。在本设备上运行。",
+  "Passages are picked from what is said, so the recording is transcribed on this device first.": "段落依据讲话内容挑选，因此会先在本设备上转录录像。",
+  "Speech model": "语音模型",
+  "Accurate": "精确",
+  "Downloads about 760 MB the first time. Without a graphics card it needs several minutes for each minute of speech.": "首次使用约下载 760 MB。没有显卡时，每分钟语音需要几分钟。",
+  "Downloads about 100 MB the first time. Mishears more words.": "首次使用约下载 100 MB。听错的词更多。"
 }

@@ -6,7 +6,7 @@ import { activeBrand, brandLook, ensureBrandLogo, useBrandStore } from "../../..
 import { useCreateStore } from "../../../stores/create-store";
 import { createShorts } from "../../../services/first-cut/create-cut";
 import { DEFAULT_CUT_CAPTIONS } from "../../../services/first-cut/first-cut-service";
-import { aspectOf, Field, FootagePicker, JobProgress, NumberField, Option, Shape } from "./parts";
+import { aspectOf, Field, FootagePicker, JobProgress, NumberField, Option, Shape, SpeechModel } from "./parts";
 import { CutResults } from "./CutResults";
 import { useKnownFootage } from "./speech";
 
@@ -28,7 +28,7 @@ export function ShortsForm({ onAddMedia }: { onAddMedia: () => void }): JSX.Elem
       count: draft.count, minDuration: min, maxDuration: max, mediaIds: chosen.map((item) => item.id), aspect: aspectOf(draft.shape), followPeople: draft.followPeople, ...(draft.goal.trim() ? { goal: draft.goal.trim() } : {}),
       captions: draft.captions ? { ...DEFAULT_CUT_CAPTIONS, ...(withBrand && brand.captionStyle ? { animationStyle: brand.captionStyle } : {}) } : null,
       ...(withBrand ? { look: brandLook(brand) } : {}), ...(logoMediaId ? { logoMediaId } : {}),
-    }, { ...options, transcribe: true });
+    }, { ...options, transcribe: true, speechModel: draft.speechModel });
   });
 
   if (!items.length) return (
@@ -51,7 +51,8 @@ export function ShortsForm({ onAddMedia }: { onAddMedia: () => void }): JSX.Elem
       <Option label={t("Captions")} hint={t("Word by word, from what is said.")} checked={draft.captions} disabled={busy} onChange={(captions) => edit({ captions })} />
       <Option label={t("Keep people in frame")} hint={t("When the shape crops the picture. Runs on this device. The first time it downloads a person detector.")} checked={draft.followPeople} disabled={busy} onChange={(followPeople) => edit({ followPeople })} />
       {brands.configured && <Option label={brand.name ? t("Use the {name} brand", { name: brand.name }) : t("Use your brand")} hint={t("Colors, font, caption style and logo.")} checked={draft.useBrand} disabled={busy} onChange={(useBrand) => edit({ useBrand })} />}
-      {untranscribed.length > 0 && <p className="text-[11px] leading-4 text-fg-muted">{t("Passages are picked from what is said, so the recording is transcribed on this device first. The first time it downloads a speech model, and long recordings take a while.")}</p>}
+      {untranscribed.length > 0 && <p className="text-[11px] leading-4 text-fg-muted">{t("Passages are picked from what is said, so the recording is transcribed on this device first.")}</p>}
+      {untranscribed.length > 0 && <SpeechModel value={draft.speechModel} disabled={busy} onChange={(speechModel) => edit({ speechModel })} />}
       {job?.kind === "shorts" ? <JobProgress job={job} onCancel={cancel} /> : <Button type="submit" disabled={busy || !chosen.length} className="workspace-ai-primary w-full">{t("Find and make shorts")}</Button>}
       <CutResults kind="shorts" />
     </form>

@@ -6,7 +6,7 @@ import { activeBrand, brandLook, ensureBrandLogo, findBrandLogo, useBrandStore }
 import { useCreateStore } from "../../../stores/create-store";
 import { createFirstCuts, footageOf } from "../../../services/first-cut/create-cut";
 import { DEFAULT_CUT_CAPTIONS } from "../../../services/first-cut/first-cut-service";
-import { aspectOf, Choice, Field, FootagePicker, JobProgress, NumberField, Option, Shape } from "./parts";
+import { aspectOf, Choice, Field, FootagePicker, JobProgress, NumberField, Option, Shape, SpeechModel } from "./parts";
 import { CutResults } from "./CutResults";
 import { useKnownFootage } from "./speech";
 
@@ -37,7 +37,7 @@ export function FirstCutForm({ onAddMedia }: { onAddMedia: () => void }): JSX.El
       ...(hooks.length ? { hookTexts: hooks } : {}), ...(cta.trim() ? { ctaText: cta.trim() } : {}),
       ...(draft.musicMediaId && music.some((m) => m.id === draft.musicMediaId) ? { musicMediaId: draft.musicMediaId } : {}),
       ...(withBrand ? { look: brandLook(brand) } : {}), ...(logoMediaId ? { logoMediaId } : {}),
-    }, { ...options, transcribe: draft.transcribe });
+    }, { ...options, transcribe: draft.transcribe, speechModel: draft.speechModel });
   });
 
   if (!items.length) return (
@@ -75,7 +75,8 @@ export function FirstCutForm({ onAddMedia }: { onAddMedia: () => void }): JSX.El
       )}</Field>}
       <Option label={t("Captions")} hint={t("Word by word, from what is said.")} checked={draft.captions} disabled={busy} onChange={(captions) => edit({ captions })} />
       {untranscribed.length > 0 && <Option label={t("Listen for speech")} checked={draft.transcribe} disabled={busy} onChange={(transcribe) => edit({ transcribe })}
-        hint={t("Needed for captions and for cutting to what is said. Runs on this device. The first time it downloads a speech model, and long clips take a while.")} />}
+        hint={t("Needed for captions and for cutting to what is said. Runs on this device.")} />}
+      {untranscribed.length > 0 && draft.transcribe && <SpeechModel value={draft.speechModel} disabled={busy} onChange={(speechModel) => edit({ speechModel })} />}
       <Option label={t("Keep people in frame")} hint={t("When the shape crops the picture. Runs on this device. The first time it downloads a person detector.")} checked={draft.followPeople} disabled={busy} onChange={(followPeople) => edit({ followPeople })} />
       {brands.configured && <Option label={brand.name ? t("Use the {name} brand", { name: brand.name }) : t("Use your brand")} hint={t("Colors, font, caption style and logo.")} checked={draft.useBrand} disabled={busy} onChange={(useBrand) => edit({ useBrand })} />}
       {job?.kind === "cut" ? <JobProgress job={job} onCancel={cancel} /> : (

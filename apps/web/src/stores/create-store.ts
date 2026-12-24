@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { CreateResult } from "../services/first-cut/create-cut";
 import type { MadeCut, MadeShort } from "../services/first-cut/first-cut-service";
+import { DEFAULT_WHISPER_MODEL, type WhisperModelKey } from "../workers/whisper-models";
 
 /**
  * The Create panel's running job and last result. Kept outside the panel, so progress and results survive switching to
@@ -12,11 +13,11 @@ export interface CreateOutcome { readonly kind: CreateKind; readonly projectId: 
 
 export interface CutDraft {
   goal: string; shape: string; seconds: number; pacing: "calm" | "balanced" | "fast"; approach: "auto" | "talking" | "montage"; hooks: string; cta: string | null; variants: number;
-  captions: boolean; transcribe: boolean; musicMediaId: string | null; useBrand: boolean; followPeople: boolean; leftOut: readonly string[];
+  captions: boolean; transcribe: boolean; speechModel: WhisperModelKey; musicMediaId: string | null; useBrand: boolean; followPeople: boolean; leftOut: readonly string[];
 }
-export interface ShortsDraft { goal: string; shape: string; count: number; min: number; max: number; captions: boolean; useBrand: boolean; followPeople: boolean; leftOut: readonly string[] }
-export const CUT_DRAFT: CutDraft = { goal: "", shape: "vertical", seconds: 30, pacing: "balanced", approach: "auto", hooks: "", cta: null, variants: 1, captions: true, transcribe: true, musicMediaId: null, useBrand: true, followPeople: true, leftOut: [] };
-export const SHORTS_DRAFT: ShortsDraft = { goal: "", shape: "vertical", count: 3, min: 20, max: 60, captions: true, useBrand: true, followPeople: true, leftOut: [] };
+export interface ShortsDraft { goal: string; shape: string; count: number; min: number; max: number; captions: boolean; speechModel: WhisperModelKey; useBrand: boolean; followPeople: boolean; leftOut: readonly string[] }
+export const CUT_DRAFT: CutDraft = { goal: "", shape: "vertical", seconds: 30, pacing: "balanced", approach: "auto", hooks: "", cta: null, variants: 1, captions: true, transcribe: true, speechModel: DEFAULT_WHISPER_MODEL, musicMediaId: null, useBrand: true, followPeople: true, leftOut: [] };
+export const SHORTS_DRAFT: ShortsDraft = { goal: "", shape: "vertical", count: 3, min: 20, max: 60, captions: true, speechModel: DEFAULT_WHISPER_MODEL, useBrand: true, followPeople: true, leftOut: [] };
 
 interface CreateState {
   /** What is typed into the panel, for the project it was typed in. */

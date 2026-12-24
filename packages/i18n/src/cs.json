@@ -7302,7 +7302,6 @@
   "Make first cut": "Vytvořit první střih",
   "Make {count} versions": "Vytvořit verze: {count}",
   "Moments found": "Nalezené momenty",
-  "Needed for captions and for cutting to what is said. Runs on this device. The first time it downloads a speech model, and long clips take a while.": "Potřebné pro titulky a střih podle řeči. Běží v tomto zařízení. Poprvé se stáhne model řeči a dlouhé klipy chvíli trvají.",
   "New cuts use the logo, colors, font, call to action and caption style. The assistant follows all of it.": "Nové střihy používají logo, barvy, písmo, výzvu k akci a styl titulků. Asistent se řídí vším.",
   "No music": "Bez hudby",
   "Nothing matched. Search looks for words, not meaning.": "Nic neodpovídá. Hledají se slova, ne význam.",
@@ -7313,7 +7312,6 @@
   "Opening titles, one per version": "Úvodní titulky, jeden na verzi",
   "Optional": "Volitelné",
   "Pace": "Tempo",
-  "Passages are picked from what is said, so the recording is transcribed on this device first. The first time it downloads a speech model, and long recordings take a while.": "Pasáže se vybírají podle řeči, proto se nahrávka nejdřív v tomto zařízení přepíše. Poprvé se stáhne model řeči a dlouhé nahrávky chvíli trvají.",
   "Pictures": "Obraz",
   "Preferences you wrote or agreed to. They stay on this device and are sent to your model with each request.": "Předvolby, které jste napsali nebo schválili. Zůstávají v tomto zařízení a posílají se vašemu modelu s každým požadavkem.",
   "Saved preferences": "Uložené předvolby",
@@ -7361,5 +7359,11 @@
   "Same": "Stejné",
   "Keep people in frame": "Držet lidi v záběru",
   "When the shape crops the picture. Runs on this device. The first time it downloads a person detector.": "Když formát obraz ořízne. Běží na tomto zařízení. Poprvé stáhne detektor osob.",
-  "Framed around people in {count} shots.": "Záběry vycentrované na lidi: {count}."
+  "Framed around people in {count} shots.": "Záběry vycentrované na lidi: {count}.",
+  "Needed for captions and for cutting to what is said. Runs on this device.": "Potřebné pro titulky a střih podle řeči. Běží v tomto zařízení.",
+  "Passages are picked from what is said, so the recording is transcribed on this device first.": "Pasáže se vybírají podle řeči, proto se nahrávka nejdřív v tomto zařízení přepíše.",
+  "Speech model": "Model řeči",
+  "Accurate": "Přesný",
+  "Downloads about 760 MB the first time. Without a graphics card it needs several minutes for each minute of speech.": "Poprvé stáhne asi 760 MB. Bez grafické karty potřebuje na každou minutu řeči několik minut.",
+  "Downloads about 100 MB the first time. Mishears more words.": "Poprvé stáhne asi 100 MB. Častěji přeslechne slova."
 }

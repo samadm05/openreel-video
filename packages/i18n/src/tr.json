@@ -7302,7 +7302,6 @@
   "Make first cut": "İlk kurguyu oluştur",
   "Make {count} versions": "{count} sürüm oluştur",
   "Moments found": "Bulunan anlar",
-  "Needed for captions and for cutting to what is said. Runs on this device. The first time it downloads a speech model, and long clips take a while.": "Altyazılar ve söylenenlere göre kurgu için gereklidir. Bu cihazda çalışır. İlk seferde bir konuşma modeli indirilir ve uzun klipler zaman alır.",
   "New cuts use the logo, colors, font, call to action and caption style. The assistant follows all of it.": "Yeni kurgular logoyu, renkleri, yazı tipini, eylem çağrısını ve altyazı stilini kullanır. Asistan bunların tümüne uyar.",
   "No music": "Müzik yok",
   "Nothing matched. Search looks for words, not meaning.": "Eşleşme yok. Arama anlamı değil, kelimeleri arar.",
@@ -7313,7 +7312,6 @@
   "Opening titles, one per version": "Açılış başlıkları, sürüm başına bir tane",
   "Optional": "İsteğe bağlı",
   "Pace": "Tempo",
-  "Passages are picked from what is said, so the recording is transcribed on this device first. The first time it downloads a speech model, and long recordings take a while.": "Bölümler söylenenlere göre seçilir, bu yüzden kayıt önce bu cihazda yazıya dökülür. İlk seferde bir konuşma modeli indirilir ve uzun kayıtlar zaman alır.",
   "Pictures": "Görüntüler",
   "Preferences you wrote or agreed to. They stay on this device and are sent to your model with each request.": "Yazdığınız veya onayladığınız tercihler. Bu cihazda kalır ve her istekle birlikte modelinize gönderilir.",
   "Saved preferences": "Kayıtlı tercihler",
@@ -7361,5 +7359,11 @@
   "Same": "Aynı",
   "Keep people in frame": "Kişileri kadrajda tut",
   "When the shape crops the picture. Runs on this device. The first time it downloads a person detector.": "Biçim görüntüyü kırptığında. Bu cihazda çalışır. İlk seferinde bir kişi algılayıcı indirir.",
-  "Framed around people in {count} shots.": "Kişilere göre kadrajlanan çekim: {count}."
+  "Framed around people in {count} shots.": "Kişilere göre kadrajlanan çekim: {count}.",
+  "Needed for captions and for cutting to what is said. Runs on this device.": "Altyazılar ve söylenenlere göre kurgu için gereklidir. Bu cihazda çalışır.",
+  "Passages are picked from what is said, so the recording is transcribed on this device first.": "Bölümler söylenenlere göre seçilir, bu yüzden kayıt önce bu cihazda yazıya dökülür.",
+  "Speech model": "Konuşma modeli",
+  "Accurate": "Doğru",
+  "Downloads about 760 MB the first time. Without a graphics card it needs several minutes for each minute of speech.": "İlk seferde yaklaşık 760 MB indirir. Ekran kartı yoksa her bir dakikalık konuşma için birkaç dakika gerekir.",
+  "Downloads about 100 MB the first time. Mishears more words.": "İlk seferde yaklaşık 100 MB indirir. Daha çok kelimeyi yanlış duyar."
 }

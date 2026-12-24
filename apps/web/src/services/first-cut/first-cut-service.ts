@@ -6,6 +6,7 @@ import type { TranscriptWord } from "@openreel/core/captions/transcript";
 import type { CaptionAnimationStyle, MediaItem, Project } from "@openreel/core";
 import { getMediaIntelligenceStore, loadFootageEntries } from "../../stores/media-intelligence-store";
 import { getSourceTranscriptStore } from "../../stores/source-transcript-store";
+import type { WhisperModelKey } from "../../workers/whisper-models";
 
 export type CutAspect = "9:16" | "4:5" | "1:1" | "16:9" | "project";
 export const CUT_ASPECTS: readonly CutAspect[] = ["9:16", "4:5", "1:1", "16:9", "project"];
@@ -59,7 +60,7 @@ export interface MadeCut {
 }
 export interface CutsResult { readonly project: Project; readonly cuts: readonly MadeCut[] }
 
-export interface PrepareOptions { readonly signal?: AbortSignal; readonly onProgress?: (fraction: number, message: string) => void; readonly transcribe?: boolean }
+export interface PrepareOptions { readonly signal?: AbortSignal; readonly onProgress?: (fraction: number, message: string) => void; readonly transcribe?: boolean; readonly speechModel?: WhisperModelKey }
 
 const findMedia = (project: Project, id: string): MediaItem => {
   const media = project.mediaLibrary.items.find((item) => item.id === id);
@@ -92,7 +93,7 @@ export async function prepareFootage(project: Project, mediaIds: readonly string
       const known = await transcripts.getState().refresh(media);
       if (known.status === "ready") continue;
       const stop = transcripts.subscribe((state) => { const e = state.entries[media.id]; if (e?.status === "transcribing") report(0.4 + 0.58 * (e.progress ?? 0), e.message ?? "listening for speech"); });
-      const done = await transcribeCancellable(media, options.signal).finally(stop);
+      const done = await transcribeCancellable(media, options.signal, options.speechModel).finally(stop);
       if (done.status === "error" && done.error) problems.push(`${media.name}: ${done.error}`);
     }
   }
@@ -102,9 +103,9 @@ export async function prepareFootage(project: Project, mediaIds: readonly string
 }
 
 /** Transcribe a source on this device, stopping the background task when the caller gives up. */
-export async function transcribeCancellable(media: MediaItem, signal?: AbortSignal) {
+export async function transcribeCancellable(media: MediaItem, signal?: AbortSignal, model?: WhisperModelKey) {
   const { backgroundTasks } = await import("@openreel/core/tasks/task-registry");
-  const job = getSourceTranscriptStore().getState().transcribe(media);
+  const job = getSourceTranscriptStore().getState().transcribe(media, model);
   if (!signal) return job;
   const cancel = () => { for (const task of backgroundTasks.getSnapshot()) if (task.kind === "transcription" && task.can.cancel && task.title === `Transcribing ${media.name}`) backgroundTasks.cancel(task.id); };
   signal.addEventListener("abort", cancel, { once: true });

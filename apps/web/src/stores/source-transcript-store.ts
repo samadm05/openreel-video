@@ -10,6 +10,7 @@ import {
 } from "@openreel/core";
 import { hashMediaBlob } from "../services/source-transcripts/media-hash";
 import { getSourceTranscriptStorage, type SourceTranscriptStorage } from "../services/source-transcripts/storage";
+import type { WhisperModelKey } from "../workers/whisper-models";
 
 /**
  * Per-asset transcripts of the project's media (loaded on demand; this module is only imported by the lazy Source
@@ -43,7 +44,7 @@ export interface SourceTranscriptDeps {
   storage: SourceTranscriptStorage;
   hash: (blob: Blob) => Promise<string>;
   blobOf: (media: MediaItem) => Promise<Blob | null>;
-  transcribe: (media: MediaItem, onProgress: (fraction: number | null, message: string) => void) => Promise<Subtitle[]>;
+  transcribe: (media: MediaItem, onProgress: (fraction: number | null, message: string) => void, model?: WhisperModelKey) => Promise<Subtitle[]>;
 }
 
 export interface SourceTranscriptState {
@@ -53,7 +54,7 @@ export interface SourceTranscriptState {
   /** Look the media's transcript up in the cache (hashes the file, never transcribes). */
   refresh: (media: MediaItem) => Promise<SourceTranscriptEntry>;
   refreshAll: (items: readonly MediaItem[]) => Promise<void>;
-  transcribe: (media: MediaItem) => Promise<SourceTranscriptEntry>;
+  transcribe: (media: MediaItem, model?: WhisperModelKey) => Promise<SourceTranscriptEntry>;
   /** Use cues from a transcript file instead of transcribing. */
   adopt: (media: MediaItem, cues: readonly Subtitle[], engine: string) => Promise<SourceTranscriptEntry>;
   remove: (media: MediaItem) => Promise<void>;
@@ -120,7 +121,7 @@ export function createSourceTranscriptStore(deps: SourceTranscriptDeps): StoreAp
           }
         }
       },
-      transcribe: (media) => {
+      transcribe: (media, model) => {
         const active = running.get(media.id);
         if (active) return active;
         const job = (async () => {
@@ -132,6 +133,7 @@ export function createSourceTranscriptStore(deps: SourceTranscriptDeps): StoreAp
             patch(media.id, { status: "transcribing", mediaHash: hash, progress: 0, message: "Starting…", error: undefined });
             const cues = await deps.transcribe(media, (progress, message) =>
               patch(media.id, { status: "transcribing", progress, message }),
+              model,
             );
             return await finish(media, cues, "whisper", hash);
           } catch (error) {
@@ -175,9 +177,9 @@ export function getSourceTranscriptStore(): StoreApi<SourceTranscriptState> {
       const { mediaBlobOf } = await import("../services/source-transcripts/transcribe");
       return mediaBlobOf(media);
     },
-    transcribe: async (media, onProgress) => {
+    transcribe: async (media, onProgress, model) => {
       const { transcribeMediaTracked } = await import("../services/source-transcripts/transcribe");
-      return transcribeMediaTracked(media, { onProgress });
+      return transcribeMediaTracked(media, { onProgress, ...(model ? { model } : {}) });
     },
   });
   return singleton;

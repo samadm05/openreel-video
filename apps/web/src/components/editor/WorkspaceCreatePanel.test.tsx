@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { transcribeMediaTracked } from "../../services/source-transcripts/transcribe";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MEDIA_ANALYSIS_VERSION, type MediaAnalysis } from "@openreel/core/intelligence";
@@ -90,8 +91,12 @@ describe("Create from footage", () => {
   it("says why shorts could not be made when nothing can be transcribed, and leaves the project alone", async () => {
     render(<WorkspaceCreatePanel onAddMedia={vi.fn()} />);
     openTab("Shorts");
+    expect(await screen.findByText(/about 760 MB/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Fast" }));
+    expect(screen.getByText(/about 100 MB/)).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: "Find and make shorts" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/needs a transcript first\..*a\.mp4: .*speech model could not be downloaded\..*No sound to transcribe in b\.mp4/);
+    expect(transcribeMediaTracked).toHaveBeenLastCalledWith(expect.objectContaining({ id: "a" }), expect.objectContaining({ model: "fast" }));
     expect(clips()).toEqual([]);
   });
 

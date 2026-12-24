@@ -7302,7 +7302,6 @@
   "Make first cut": "Tạo bản dựng đầu",
   "Make {count} versions": "Tạo {count} phiên bản",
   "Moments found": "Khoảnh khắc tìm thấy",
-  "Needed for captions and for cutting to what is said. Runs on this device. The first time it downloads a speech model, and long clips take a while.": "Cần cho phụ đề và để cắt theo lời nói. Chạy trên thiết bị này. Lần đầu sẽ tải mô hình giọng nói và clip dài sẽ mất thời gian.",
   "New cuts use the logo, colors, font, call to action and caption style. The assistant follows all of it.": "Bản dựng mới dùng logo, màu sắc, phông chữ, lời kêu gọi hành động và kiểu phụ đề. Trợ lý làm theo tất cả.",
   "No music": "Không có nhạc",
   "Nothing matched. Search looks for words, not meaning.": "Không có kết quả. Tìm kiếm theo từ, không theo nghĩa.",
@@ -7313,7 +7312,6 @@
   "Opening titles, one per version": "Tiêu đề mở đầu, mỗi phiên bản một dòng",
   "Optional": "Không bắt buộc",
   "Pace": "Nhịp độ",
-  "Passages are picked from what is said, so the recording is transcribed on this device first. The first time it downloads a speech model, and long recordings take a while.": "Các đoạn được chọn theo lời nói, nên bản ghi sẽ được chép lời trên thiết bị này trước. Lần đầu sẽ tải mô hình giọng nói và bản ghi dài sẽ mất thời gian.",
   "Pictures": "Hình ảnh",
   "Preferences you wrote or agreed to. They stay on this device and are sent to your model with each request.": "Các tùy chọn bạn đã viết hoặc đồng ý. Chúng ở trên thiết bị này và được gửi tới mô hình của bạn cùng mỗi yêu cầu.",
   "Saved preferences": "Tùy chọn đã lưu",
@@ -7361,5 +7359,11 @@
   "Same": "Giống",
   "Keep people in frame": "Giữ người trong khung hình",
   "When the shape crops the picture. Runs on this device. The first time it downloads a person detector.": "Khi tỷ lệ khung cắt bớt hình. Chạy trên thiết bị này. Lần đầu sẽ tải về một bộ nhận diện người.",
-  "Framed around people in {count} shots.": "Số cảnh được căn theo người: {count}."
+  "Framed around people in {count} shots.": "Số cảnh được căn theo người: {count}.",
+  "Needed for captions and for cutting to what is said. Runs on this device.": "Cần cho phụ đề và để cắt theo lời nói. Chạy trên thiết bị này.",
+  "Passages are picked from what is said, so the recording is transcribed on this device first.": "Các đoạn được chọn theo lời nói, nên bản ghi sẽ được chép lời trên thiết bị này trước.",
+  "Speech model": "Mô hình giọng nói",
+  "Accurate": "Chính xác",
+  "Downloads about 760 MB the first time. Without a graphics card it needs several minutes for each minute of speech.": "Lần đầu tải khoảng 760 MB. Nếu không có card đồ họa, mỗi phút lời nói cần vài phút.",
+  "Downloads about 100 MB the first time. Mishears more words.": "Lần đầu tải khoảng 100 MB. Nghe nhầm nhiều từ hơn."
 }

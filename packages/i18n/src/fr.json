@@ -7302,7 +7302,6 @@
   "Make first cut": "Créer le premier montage",
   "Make {count} versions": "Créer {count} versions",
   "Moments found": "Moments trouvés",
-  "Needed for captions and for cutting to what is said. Runs on this device. The first time it downloads a speech model, and long clips take a while.": "Nécessaire pour les sous-titres et pour monter selon ce qui est dit. S’exécute sur cet appareil. La première fois, un modèle vocal est téléchargé ; les longs clips prennent du temps.",
   "New cuts use the logo, colors, font, call to action and caption style. The assistant follows all of it.": "Les nouveaux montages utilisent le logo, les couleurs, la police, l’appel à l’action et le style des sous-titres. L’assistant suit l’ensemble.",
   "No music": "Pas de musique",
   "Nothing matched. Search looks for words, not meaning.": "Aucun résultat. La recherche porte sur les mots, pas sur le sens.",
@@ -7313,7 +7312,6 @@
   "Opening titles, one per version": "Titres d’ouverture, un par version",
   "Optional": "Facultatif",
   "Pace": "Rythme",
-  "Passages are picked from what is said, so the recording is transcribed on this device first. The first time it downloads a speech model, and long recordings take a while.": "Les passages sont choisis d’après ce qui est dit ; l’enregistrement est donc d’abord transcrit sur cet appareil. La première fois, un modèle vocal est téléchargé ; les longs enregistrements prennent du temps.",
   "Pictures": "Images",
   "Preferences you wrote or agreed to. They stay on this device and are sent to your model with each request.": "Préférences que vous avez écrites ou acceptées. Elles restent sur cet appareil et sont envoyées à votre modèle à chaque demande.",
   "Saved preferences": "Préférences enregistrées",
@@ -7361,5 +7359,11 @@
   "Same": "Identique",
   "Keep people in frame": "Garder les personnes dans le cadre",
   "When the shape crops the picture. Runs on this device. The first time it downloads a person detector.": "Quand le format rogne l’image. Fonctionne sur cet appareil. La première fois, un détecteur de personnes est téléchargé.",
-  "Framed around people in {count} shots.": "Plans cadrés sur des personnes : {count}."
+  "Framed around people in {count} shots.": "Plans cadrés sur des personnes : {count}.",
+  "Needed for captions and for cutting to what is said. Runs on this device.": "Nécessaire pour les sous-titres et pour monter selon ce qui est dit. S’exécute sur cet appareil.",
+  "Passages are picked from what is said, so the recording is transcribed on this device first.": "Les passages sont choisis d’après ce qui est dit ; l’enregistrement est donc d’abord transcrit sur cet appareil.",
+  "Speech model": "Modèle vocal",
+  "Accurate": "Précis",
+  "Downloads about 760 MB the first time. Without a graphics card it needs several minutes for each minute of speech.": "Télécharge environ 760 Mo la première fois. Sans carte graphique, il lui faut plusieurs minutes par minute de parole.",
+  "Downloads about 100 MB the first time. Mishears more words.": "Télécharge environ 100 Mo la première fois. Comprend mal davantage de mots."
 }

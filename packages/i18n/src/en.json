@@ -7302,7 +7302,6 @@
   "Make first cut": "Make first cut",
   "Make {count} versions": "Make {count} versions",
   "Moments found": "Moments found",
-  "Needed for captions and for cutting to what is said. Runs on this device. The first time it downloads a speech model, and long clips take a while.": "Needed for captions and for cutting to what is said. Runs on this device. The first time it downloads a speech model, and long clips take a while.",
   "New cuts use the logo, colors, font, call to action and caption style. The assistant follows all of it.": "New cuts use the logo, colors, font, call to action and caption style. The assistant follows all of it.",
   "No music": "No music",
   "Nothing matched. Search looks for words, not meaning.": "Nothing matched. Search looks for words, not meaning.",
@@ -7313,7 +7312,6 @@
   "Opening titles, one per version": "Opening titles, one per version",
   "Optional": "Optional",
   "Pace": "Pace",
-  "Passages are picked from what is said, so the recording is transcribed on this device first. The first time it downloads a speech model, and long recordings take a while.": "Passages are picked from what is said, so the recording is transcribed on this device first. The first time it downloads a speech model, and long recordings take a while.",
   "Pictures": "Pictures",
   "Preferences you wrote or agreed to. They stay on this device and are sent to your model with each request.": "Preferences you wrote or agreed to. They stay on this device and are sent to your model with each request.",
   "Saved preferences": "Saved preferences",
@@ -7361,5 +7359,11 @@
   "Same": "Same",
   "Keep people in frame": "Keep people in frame",
   "When the shape crops the picture. Runs on this device. The first time it downloads a person detector.": "When the shape crops the picture. Runs on this device. The first time it downloads a person detector.",
-  "Framed around people in {count} shots.": "Framed around people in {count} shots."
+  "Framed around people in {count} shots.": "Framed around people in {count} shots.",
+  "Needed for captions and for cutting to what is said. Runs on this device.": "Needed for captions and for cutting to what is said. Runs on this device.",
+  "Passages are picked from what is said, so the recording is transcribed on this device first.": "Passages are picked from what is said, so the recording is transcribed on this device first.",
+  "Speech model": "Speech model",
+  "Accurate": "Accurate",
+  "Downloads about 760 MB the first time. Without a graphics card it needs several minutes for each minute of speech.": "Downloads about 760 MB the first time. Without a graphics card it needs several minutes for each minute of speech.",
+  "Downloads about 100 MB the first time. Mishears more words.": "Downloads about 100 MB the first time. Mishears more words."
 }

@@ -4,6 +4,7 @@ import type { MediaItem } from "@openreel/core";
 import { useT } from "@openreel/i18n/react";
 import type { CutAspect } from "../../../services/first-cut/first-cut-service";
 import type { CreateJob } from "../../../stores/create-store";
+import type { WhisperModelKey } from "../../../workers/whisper-models";
 
 /** Where a cut will be watched. Sets the frame, and suggests a length. */
 export const SHAPES: readonly { value: string; label: string; hint: string; aspect: CutAspect; seconds: number }[] = [
@@ -59,6 +60,19 @@ export function Option({ label, hint, checked, onChange, disabled }: { label: st
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0"><Label htmlFor={id} className="text-[12px]">{label}</Label>{hint && <p id={`${id}-hint`} className="mt-0.5 text-[11px] leading-4 text-fg-muted">{hint}</p>}</div>
       <Switch id={id} aria-describedby={hint ? `${id}-hint` : undefined} checked={checked} disabled={disabled} onCheckedChange={onChange} />
+    </div>
+  );
+}
+
+/** Which on-device model listens, with what it costs to use. */
+export function SpeechModel({ value, onChange, disabled }: { value: WhisperModelKey; onChange: (value: WhisperModelKey) => void; disabled?: boolean }): JSX.Element {
+  const t = useT();
+  return (
+    <div>
+      <Choice label={t("Speech model")} value={value} disabled={disabled} onChange={onChange} options={[{ value: "accurate", label: t("Accurate") }, { value: "fast", label: t("Fast") }]} />
+      <p className="mt-1 text-[11px] leading-4 text-fg-muted">{value === "accurate"
+        ? t("Downloads about 760 MB the first time. Without a graphics card it needs several minutes for each minute of speech.")
+        : t("Downloads about 100 MB the first time. Mishears more words.")}</p>
     </div>
   );
 }
