@@ -90,6 +90,9 @@ const finishFrom = (args: Record<string, unknown>): CutFinish => ({
   ...(args.fitMode ? { fitMode: args.fitMode as "cover" | "contain" } : {}),
   ...(args.followPeople === false ? { followPeople: false } : {}),
 });
+/** Footage with sound in it that nobody has listened to yet. A failed attempt counts: asking for it again would not help. */
+const unheard = (entries: readonly FootageEntry[]): FootageEntry[] =>
+  entries.filter((e) => e.mediaType === "video" && !e.transcript && !!e.analysis?.audio?.activity.length && getSourceTranscriptStore().getState().entries[e.mediaId]?.status !== "error");
 const describePeople = (people: PeopleFraming) => (people.cropped ? { framing: { croppedShots: people.cropped, framedAroundPeople: people.framed, ...(people.problem ? { problem: people.problem } : {}) } } : {});
 const describeCut = (cut: MadeCut) => ({
   sequenceId: cut.sequenceId, sequenceName: cut.sequenceName, duration: round(cut.duration), approach: cut.approach, captions: cut.captionCount,
@@ -143,11 +146,14 @@ export const INTELLIGENCE_TOOLS: Record<string, IntelligenceTool> = {
     },
   },
   describe_footage: {
-    schema: obj({ mediaId: id, notes: arr(obj({ start: time, end: time, text: text(400), tags: arr(text(40), 12) }, ["start", "text"]), 60) }, ["mediaId", "notes"]),
-    description: "Remember what you saw in source footage so search_footage and first cuts can use it: subjects, actions, setting, framing, and tags such as before, after, product, face, wide, detail. Times are source seconds. Only describe frames you inspected with inspect_frames. Notes are kept on this device, outside the project.",
+    schema: obj({ mediaId: id, notes: arr(obj({ start: time, end: time, text: text(400), tags: arr(text(40), 12) }, ["start", "text"]), 60), toldByUser: bool }, ["mediaId", "notes"]),
+    description: "Remember what you saw in source footage so search_footage and first cuts can use it: subjects, actions, setting, framing, and tags such as before, after, product, face, wide, detail. Times are source seconds. Refused unless you looked at this media with inspect_frames in the same turn; a file name is not something you saw. Set toldByUser: true only when the user told you what is in it. Notes are kept on this device, outside the project.",
     run: async (args, session) => {
       const media = mediaOf(session.getProject(), args.mediaId);
-      const notes = (args.notes as { start: number; end?: number; text: string; tags?: string[] }[]).map((note) => ({ ...note, origin: "ai" as const }));
+      const saw = session.sawFootage(media.id), origin = args.toldByUser === true ? "user" as const : "ai" as const;
+      if (origin === "ai" && saw === "cannot") throw new Error("You cannot see pictures here, so there is nothing to describe. Go on without notes: file names, speech and measured picture quality are already used.");
+      if (origin === "ai" && saw === "not-yet") throw new Error(`You have not looked at ${media.name}. Call inspect_frames with this mediaId and times first, then describe only what you see. If you cannot see pictures, go on without notes: file names are already used.`);
+      const notes = (args.notes as { start: number; end?: number; text: string; tags?: string[] }[]).map((note) => ({ ...note, origin }));
       const analysis = await getMediaIntelligenceStore().getState().addNotes(media, notes);
       return ok(`Saved ${plural(notes.length, "note")} for ${media.name}`, { mediaId: media.id, totalNotes: analysis.notes.length });
     },
@@ -355,11 +361,16 @@ export const INTELLIGENCE_TOOLS: Record<string, IntelligenceTool> = {
       goal: text(1000), targetDuration: num(3, 3600), pacing: en(["calm", "balanced", "fast"]), approach: en(["auto", "talking", "montage"]), hookTexts: arr(text(120), 6), ctaText: text(120),
       mediaIds: arr(id, 200), variants: num(1, 6), ...finishProperties,
     }, ["goal", "targetDuration"]),
-    description: "Make a complete editable first cut from the raw footage with the on-device planner: it picks and orders shots or spoken lines, trims pauses and abandoned takes, adds cutaways, titles, captions (when transcribed) and music, and gives a reason for each choice. variants makes alternatives with different openings (hookTexts are used in turn). When the shape crops the picture, shots are framed around people (followPeople: false centres them). An empty sequence is filled; otherwise each cut gets its own new sequence. For footage with speech, call transcribe_media first. Titles only appear if you write them: hookTexts is the opening title and ctaText the closing call to action, so fill in both whenever a hook or a call to action is asked for. If you have seen the footage or read the transcript and want to choose the moments yourself, use build_sequence.",
+    description: "Make a complete editable first cut from the raw footage with the on-device planner: it picks and orders shots or spoken lines, trims pauses and abandoned takes, adds cutaways, titles, captions (when transcribed) and music, and gives a reason for each choice. variants makes alternatives with different openings (hookTexts are used in turn). When the shape crops the picture, shots are framed around people (followPeople: false centres them). An empty sequence is filled; otherwise each cut gets its own new sequence. For footage with speech, call transcribe_media first. approach: leave it out to build on the speech; montage uses pictures only and drops the words and captions. Titles only appear if you write them: hookTexts is the opening title and ctaText the closing call to action, so fill in both whenever a hook or a call to action is asked for. If you have seen the footage or read the transcript and want to choose the moments yourself, use build_sequence.",
     run: async (args, session) => {
       const project = session.getProject();
       const { entries, problems } = await prepareFootage(project, strings(args.mediaIds), { signal: session.signal });
       const finish = finishFrom(args);
+      const missing = unheard(entries).slice(0, 20), captioned = (args.captions as { enabled?: boolean } | undefined)?.enabled === true;
+      const names = missing.map((e) => e.mediaName).join(", ");
+      // A cut without the words, and captions left out in silence, are not what was asked for.
+      if (captioned && missing.length) throw new Error(`Captions need a transcript, and ${names} ${missing.length === 1 ? "has" : "have"} sound that is not transcribed. Call transcribe_media with mediaIds ${missing.map((e) => e.mediaId).join(", ")}, then make the cut${args.approach === "montage" ? " without approach: a montage leaves the speech out" : ""}. For a cut without words, leave out captions.`);
+      if (captioned && args.approach === "montage" && entries.some((e) => e.transcript?.words.length)) throw new Error("A montage leaves the speech out, so there is nothing to caption. Leave out approach to build the cut on the speech, or leave out captions.");
       let beats: readonly number[] | undefined;
       if (finish.musicMediaId) { const { analyzeBeats } = await import("../media-intelligence/beats"); const music = await analyzeBeats(mediaOf(project, finish.musicMediaId)).catch(() => null); if (music && music.confidence >= 0.3) beats = music.beats; }
       session.signal?.throwIfAborted();
@@ -370,7 +381,7 @@ export const INTELLIGENCE_TOOLS: Record<string, IntelligenceTool> = {
       const people = await framePeople(project, finish, make().cuts, { signal: session.signal });
       const result = make(people.framing);
       session.replaceDraft(result.project, { rich: true });
-      return ok(`Made ${plural(result.cuts.length, "cut")}. ${result.cuts.map(cutSummary).join("; ")}`, { cuts: result.cuts.map(describeCut), openSequenceId: result.project.activeSequenceId ?? null, ...describePeople(people), ...(problems.length ? { problems } : {}) });
+      return ok(`Made ${plural(result.cuts.length, "cut")}. ${result.cuts.map(cutSummary).join("; ")}${names && args.approach !== "montage" ? `. ${names} is not transcribed, so its words are not used` : ""}`, { cuts: result.cuts.map(describeCut), openSequenceId: result.project.activeSequenceId ?? null, ...describePeople(people), ...(problems.length ? { problems } : {}) });
     },
   },
   build_sequence: {

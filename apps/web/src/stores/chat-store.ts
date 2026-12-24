@@ -318,6 +318,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       baseUrl,
       apiKey,
       signal: controller.signal,
+      onPicturesRefused: () => { host.blind = true; },
     }); } catch (error) {
       set({ status: "error", error: error instanceof Error ? error.message : "Invalid connection settings", abortController: null });
       return;

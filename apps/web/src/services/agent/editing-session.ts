@@ -49,12 +49,22 @@ export class EditingSession implements EditingHost {
   committed = false;
   /** The user was shown the edits and turned them down. */
   declined = false;
+  /** The connected model turned out not to accept pictures. */
+  blind = false;
+  private shown = new Set<string>();
   constructor(readonly signal?: AbortSignal, private options: EditingSessionOptions = {}) {}
   requireOpenProject(): void { if (!useProjectStore.getState().hasOpenProject) throw new Error("Open a project first"); }
   async inspectFrames(request: import("@openreel/agent/visual-tools").FrameRequest) {
     const { inspectFrames } = await import("./frame-inspection");
     const allowImages = useSettingsStore.getState().agentFrameImages !== false;
-    return inspectFrames(this.getProject(), allowImages ? request : { ...request, includeImage: false }, this.signal);
+    const result = await inspectFrames(this.getProject(), allowImages ? request : { ...request, includeImage: false }, this.signal);
+    if (allowImages && request.mediaId && request.includeImage !== false) this.shown.add(request.mediaId);
+    return result;
+  }
+  /** Whether the model has looked at a source in this turn. Names and measurements are not looking. */
+  sawFootage(mediaId: string): "yes" | "not-yet" | "cannot" {
+    if (this.blind || useSettingsStore.getState().agentFrameImages === false) return "cannot";
+    return this.shown.has(mediaId) ? "yes" : "not-yet";
   }
 
   getProject(): Project { this.requireOpenProject(); return this.draft; }

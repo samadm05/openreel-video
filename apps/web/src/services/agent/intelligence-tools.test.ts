@@ -8,6 +8,7 @@ const fake = vi.hoisted(() => ({
   analyses: new Map<string, unknown>(), cues: new Map<string, unknown[]>(), analyzed: [] as string[], run: 0, beats: { bpm: 120, confidence: 0.9 },
 }));
 // Decoding needs a browser. Everything else (stores, cache, planner, engine, undo) is the real code.
+vi.mock("./frame-inspection", () => ({ inspectFrames: vi.fn(async () => ({ ok: true, summary: "Inspected 1 frame" })) }));
 vi.mock("../media-intelligence/analyze", () => ({
   analyzeMediaItem: vi.fn(async (media: MediaItem, mediaHash: string) => { fake.analyzed.push(media.id); const found = fake.analyses.get(media.id); if (!found) throw new Error("This video cannot be decoded for analysis."); return { ...found, mediaHash }; }),
 }));
@@ -87,7 +88,9 @@ describe("chat tools that understand footage", () => {
     expect(first.failed).toEqual([{ mediaId: "song", error: "This video cannot be decoded for analysis." }]);
     await run("analyze_footage", { mediaIds: ["talk", "broll"] }, session);
     expect(fake.analyzed).toEqual(["talk", "broll", "song"]);
-    data(await run("describe_footage", { mediaId: "broll", notes: [{ start: 8, end: 12, text: "Sparkling clean glass", tags: ["after"] }] }, session));
+    const notes = { mediaId: "broll", notes: [{ start: 8, end: 12, text: "Sparkling clean glass", tags: ["after"] }] };
+    await run("inspect_frames", { mediaId: "broll", times: [9] }, session);
+    data(await run("describe_footage", notes, session));
     expect(data<{ hits: object[] }>(await run("search_footage", { query: "clean glass after" }, session)).hits[0]).toMatchObject({ mediaId: "broll", start: 8, end: 12, kind: "note" });
     const nothing = data<{ hits: object[]; notTranscribed: string[] }>(await run("search_footage", { query: "unicorn" }, session));
     expect(nothing.hits).toEqual([]);
@@ -188,6 +191,34 @@ describe("chat tools that understand footage", () => {
     expect(project().textClips).toHaveLength(2);
     await useProjectStore.getState().undo();
     expect(project().timeline.tracks.flatMap((t) => t.clips)).toEqual([]);
+  });
+
+  it("only keeps descriptions of footage that the model looked at, or that the user gave", async () => {
+    const { session } = start();
+    const describeIt = (extra = {}) => run("describe_footage", { mediaId: "broll", notes: [{ start: 1, text: "A dirty window" }], ...extra }, session);
+    expect(await describeIt()).toMatchObject({ ok: false, error: { message: expect.stringMatching(/^You have not looked at broll\S*\. Call inspect_frames/) } });
+    await run("inspect_frames", { mediaId: "broll", times: [1], includeImage: false }, session);
+    await run("inspect_frames", { mediaId: "talk", times: [1] }, session);
+    expect((await describeIt()).ok).toBe(false);
+    expect((await describeIt({ toldByUser: true })).ok).toBe(true);
+    await run("inspect_frames", { mediaId: "broll", times: [1] }, session);
+    expect((await describeIt()).ok).toBe(true);
+    // The model asked for a picture, but the server it runs on does not take any.
+    session.blind = true;
+    expect(await describeIt()).toMatchObject({ ok: false, error: { message: expect.stringMatching(/^You cannot see pictures here/) } });
+  });
+
+  it("asks for the transcript before it makes a captioned cut, and does not caption a montage", async () => {
+    const { session } = start();
+    const before = JSON.stringify(session.getProject().timeline);
+    const ask = { goal: "windows", targetDuration: 10, captions: { enabled: true } };
+    expect(await run("create_first_cut", ask, session)).toMatchObject({ ok: false, error: { message: expect.stringMatching(/^Captions need a transcript, and talk\b.*transcribe_media with mediaIds talk,/) } });
+    expect((await run("create_first_cut", { goal: "windows", targetDuration: 5 }, session)).summary).toMatch(/talk\S* is not transcribed, so its words are not used$/);
+    session.replaceDraft(project(), { rich: true });
+    await run("transcribe_media", { mediaIds: ["talk"] }, session);
+    expect(await run("create_first_cut", { ...ask, approach: "montage" }, session)).toMatchObject({ ok: false, error: { message: expect.stringMatching(/montage leaves the speech out/) } });
+    expect(JSON.stringify(session.getProject().timeline)).toBe(before);
+    expect((await run("create_first_cut", ask, session)).summary).toMatch(/\d+ captions$/);
   });
 
   it("makes a finished cut calmer in one step and says how long it is now", async () => {

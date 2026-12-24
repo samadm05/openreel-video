@@ -39,10 +39,12 @@ describe("direct BYOK adapters", () => {
       const body = JSON.parse(init.body as string); sent.push(body);
       return JSON.stringify(body).includes("image_url") ? new Response(JSON.stringify({ error: { message } }), { status }) : new Response(JSON.stringify({ choices: [{ message: { content: "done" }, finish_reason: "stop" }] }), { status: 200 });
     }));
-    const client = makeDirectBYOKClient({ provider: "compatible", baseUrl: "http://localhost:1234/v1", model: "text-only", apiKey: "" });
+    const onPicturesRefused = vi.fn();
+    const client = makeDirectBYOKClient({ provider: "compatible", baseUrl: "http://localhost:1234/v1", model: "text-only", apiKey: "", onPicturesRefused });
     const messages: LLMTurnInput["messages"] = [{ role: "user", content: "Look" }, { role: "assistant", content: "", toolUses: [{ id: "a", name: "inspect_frames", input: {} }] }, { role: "tool", results: [{ toolUseId: "a", isError: false, content: [{ type: "text", text: "brightness 0.5" }, { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } }] }] }];
     expect((await client.complete({ messages, tools: [] })).text).toBe("done");
     expect(sent).toHaveLength(2);
+    expect(onPicturesRefused).toHaveBeenCalledTimes(1);
     expect(sent[1].messages.at(-1)).toMatchObject({ role: "tool", content: expect.stringMatching(/^brightness 0\.5\n.*not included/) });
     // After the turn the chat keeps the same words, so the server has nothing to read again.
     await client.complete({ messages: withoutFrameImages(messages), tools: [] });

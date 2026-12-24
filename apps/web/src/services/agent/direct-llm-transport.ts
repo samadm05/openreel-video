@@ -3,7 +3,7 @@ import { hasFrameImages, withoutFrameImages } from "./frame-images";
 import { contextTooSmallHint, isOllamaEndpoint, OLLAMA_ORIGINS_HINT } from "../ai-models";
 import type { AIProvider } from "../../stores/ai-connection-store";
 
-interface DirectConnection { provider: AIProvider; baseUrl: string; model: string; apiKey: string; signal?: AbortSignal }
+interface DirectConnection { provider: AIProvider; baseUrl: string; model: string; apiKey: string; signal?: AbortSignal; onPicturesRefused?: () => void }
 export function validateAIEndpoint(baseUrl: string): string {
   const url = new URL(baseUrl.trim());
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
@@ -58,6 +58,7 @@ export function makeDirectBYOKClient(options: DirectConnection): LLMClient {
       try { return await client.complete(input); } catch (error) {
         if (!(error instanceof PicturesRefusedError) || !hasFrameImages(input.messages)) throw error;
         blind = true;
+        options.onPicturesRefused?.();
         return plain();
       }
     },
