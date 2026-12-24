@@ -319,6 +319,8 @@ export class FFmpegFallback {
       // Video codec settings
       args.push("-c:v", opts.videoCodec);
       args.push("-b:v", opts.videoBitrate);
+      // The HDR clips of a phone have 10 bits, and browsers do not play 10-bit H.264.
+      if (opts.videoCodec === "libx264") args.push("-pix_fmt", "yuv420p");
 
       // Enable row-based multi-threading for VP9
       if (opts.videoCodec === "libvpx-vp9" && opts.enableRowMt) {
@@ -441,6 +443,8 @@ export class FFmpegFallback {
         scaleFilter,
         "-c:v",
         "libx264",
+        "-pix_fmt",
+        "yuv420p",
         "-preset",
         opts.preset,
         "-crf",

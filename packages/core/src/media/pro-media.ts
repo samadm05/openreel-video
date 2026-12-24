@@ -37,6 +37,11 @@ export function proMediaProxyNotice(label: string): string {
   return `${PRO_MEDIA_PROXY_PREFIX} ${label} cannot be read by a browser, so OpenReel converted it to an H.264/VP9 proxy for editing in this tab. Exports use the proxy. The OpenReel desktop app edits ${label} directly and exports ProRes and DNxHR masters.`;
 }
 
+/** Import notice for a video, usually HEVC from a phone, that this browser cannot decode and that was converted on the way in. */
+export function convertedCopyNotice(): string {
+  return `${PRO_MEDIA_PROXY_PREFIX} this browser cannot play this video's codec, so OpenReel made an H.264 copy for editing in this tab. Exports use the copy. A browser with this codec, or the OpenReel desktop app, uses the original.`;
+}
+
 /** Why a pro file could not be brought in on the web build, and what to do. */
 export function proMediaWebMessage(file: { name?: string; type?: string }): string | null {
   if (isCameraRawName(file.name)) {

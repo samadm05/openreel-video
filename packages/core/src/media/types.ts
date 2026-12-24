@@ -5,6 +5,8 @@ export interface ProcessedMedia {
   name: string;
   type: "video" | "audio" | "image";
   blob: Blob;
+  /** `blob` is a converted copy of a file that this browser cannot use itself. The project keeps the copy, not the original. */
+  convertedCopy?: true;
   metadata: MediaTrackInfo;
   thumbnails: ThumbnailResult[];
   waveformData: WaveformData | null;

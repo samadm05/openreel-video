@@ -2,9 +2,10 @@ import { DOLBY_VIDEO_DESKTOP_ONLY_REASON, dolbyContainerProblem, isDolbyFormat }
 import { browserAudioCodec } from "./browser-audio-codec";
 import { CODEC_MAP, type VideoExportSettings } from "./types";
 import type { Project } from "../types/project";
-import type { Clip } from "../types/timeline";
+import type { Clip, Track } from "../types/timeline";
 import { getCompoundClipId } from "../timeline/timeline-items";
 import { broadcastDeliveryProblem, isBroadcastCodec } from "./broadcast";
+import { claimNativeSource } from "../media/native-frame-source";
 
 type MediaBunnyModule = typeof import("mediabunny");
 
@@ -33,11 +34,11 @@ export function getVideoExportValidationError(settings: VideoExportSettings, dur
 }
 
 /**
- * Check the originals, even when preview playback uses a proxy. A nest / compound clip points at a
- * sequence (`compound:<id>`), not at a media item: its own media is whatever the sequence holds,
- * so it is followed (recursively) instead of being reported as missing.
+ * The media used by the exported part of the timeline. A nest / compound clip points at a sequence (`compound:<id>`),
+ * not at a media item: its own media is whatever the sequence holds, so it is followed (recursively).
  */
-export function getMissingExportMedia(project: Project, range?: VideoExportSettings["range"]): string[] {
+function referencedMedia(project: Project, range?: VideoExportSettings["range"], pictureOnly = false): Set<string> {
+  const counts = (track: Track): boolean => !pictureOnly || (track.type !== "audio" && !track.hidden);
   const definitions = new Map((project.compoundClips ?? []).map((definition) => [definition.id, definition]));
   const referenced = new Set<string>();
   const visited = new Set<string>();
@@ -53,17 +54,53 @@ export function getMissingExportMedia(project: Project, range?: VideoExportSetti
       const content = definitions.get(compoundId)?.content;
       // An unknown definition cannot be checked here; the renderer reports it.
       if (!content) continue;
-      collect([...(content.clips ?? []), ...(content.tracks ?? []).flatMap((track) => track.clips)]);
+      collect([...(content.clips ?? []), ...(content.tracks ?? []).filter(counts).flatMap((track) => track.clips)]);
     }
   };
-  collect(project.timeline.tracks.flatMap((track) => track.clips
+  collect(project.timeline.tracks.filter(counts).flatMap((track) => track.clips
     .filter((clip) => !range || (clip.startTime < range.endTime && clip.startTime + clip.duration > range.startTime))));
-  return [...referenced].flatMap((id) => {
+  return referenced;
+}
+
+/** Check the originals, even when preview playback uses a proxy. */
+export function getMissingExportMedia(project: Project, range?: VideoExportSettings["range"]): string[] {
+  return [...referencedMedia(project, range)].flatMap((id) => {
     const item = project.mediaLibrary.items.find((candidate) => candidate.id === id);
     if (!item) return [id];
     if (["video", "audio", "image"].includes(item.type) && (!item.blob || item.isPlaceholder)) return [item.name || id];
     return [];
   });
+}
+
+/** Videos in the picture that this browser cannot decode: without this check they would be black in the finished file. */
+export async function getUndecodableExportMedia(
+  project: Project,
+  range?: VideoExportSettings["range"],
+  decodable: (blob: Blob) => Promise<boolean> = canDecodePicture,
+): Promise<string[]> {
+  const names: string[] = [];
+  for (const id of referencedMedia(project, range, true)) {
+    const item = project.mediaLibrary.items.find((candidate) => candidate.id === id);
+    if (item?.type === "video" && item.blob && !(await decodable(item.blob))) names.push(item.name || id);
+  }
+  return names;
+}
+
+/** False only when the file has a picture that nothing here can decode. A file that cannot be probed is left to the renderer. */
+async function canDecodePicture(blob: Blob): Promise<boolean> {
+  try {
+    if (await claimNativeSource(blob)) return true;
+    const { ALL_FORMATS, BlobSource, Input } = await import("mediabunny");
+    const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+    try {
+      const track = await input.getPrimaryVideoTrack();
+      return !track || await track.canDecode();
+    } finally {
+      input[Symbol.dispose]?.();
+    }
+  } catch {
+    return true;
+  }
 }
 
 /** Probe the selected codec and container, without silently changing the video codec. */

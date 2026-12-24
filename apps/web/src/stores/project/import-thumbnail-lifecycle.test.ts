@@ -282,3 +282,35 @@ describe("unpublished thumbnail ownership", () => {
     },
   );
 });
+
+describe("a file that was converted on import", () => {
+  const copy = new File(["h264"], "phone.mp4", { type: "video/mp4" }), original = new File(["hevc original"], "phone.mov", { type: "video/quicktime" });
+  const converted = () => ({ ...decoded(), media: { ...decoded().media, blob: copy, convertedCopy: true } });
+
+  it("keeps and saves the copy, and remembers the original for relinking", async () => {
+    const project = store();
+    bridge.importFile.mockResolvedValue(converted());
+    expect((await project.getState().importMedia(original)).success).toBe(true);
+    const [item] = project.getState().project.mediaLibrary.items;
+    expect(item.blob).toBe(copy);
+    expect(item).toMatchObject({ name: "phone.mov", metadata: { fileSize: copy.size }, sourceFile: { name: "phone.mov", size: original.size } });
+    expect(persisted.mock.calls[0][2]).toBe(copy);
+  });
+
+  it("does the same when it replaces another file", async () => {
+    const project = store();
+    await project.getState().importMedia(new File(["first"], "first.mp4", { type: "video/mp4" }));
+    const [{ id }] = project.getState().project.mediaLibrary.items;
+    bridge.importFile.mockResolvedValue(converted());
+    expect((await project.getState().replaceMediaAsset(id, original)).success).toBe(true);
+    expect(project.getState().project.mediaLibrary.items[0].blob).toBe(copy);
+    expect(persisted.mock.lastCall?.[2]).toBe(copy);
+  });
+
+  it("keeps the file itself when nothing was converted", async () => {
+    const project = store();
+    bridge.importFile.mockResolvedValue({ ...decoded(), media: { ...decoded().media, blob: copy } });
+    await project.getState().importMedia(original);
+    expect(project.getState().project.mediaLibrary.items[0].blob).toBe(original);
+  });
+});

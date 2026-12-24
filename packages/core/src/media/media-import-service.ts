@@ -1,10 +1,10 @@
 import { v4 as uuidv4 } from "uuid";
 import { claimNativeSource, isNativeContainerFile } from "./native-frame-source";
-import { classifyProMedia, proMediaProxyNotice, proMediaWebMessage } from "./pro-media";
+import { classifyProMedia, convertedCopyNotice, proMediaProxyNotice, proMediaWebMessage } from "./pro-media";
 
 /** Import warning for a video the browser cannot decode (ProRes, DNxHD...); the UI shows it as a toast. */
 export const CODEC_UNSUPPORTED_WARNING =
-  "This browser cannot decode this video's codec (for example ProRes or DNxHD), so it can only play through a proxy. The OpenReel desktop app plays it directly.";
+  "This browser cannot decode this video's codec (for example ProRes, DNxHD or the HEVC of a phone), so it can only play through a proxy: create one under Proxies in the media panel. Exporting it needs a browser with this codec, an H.264 copy, or the OpenReel desktop app, which plays it directly.";
 import type { MediaItem, MediaMetadata } from "../types/project";
 import type {
   ProcessedMedia,
@@ -91,6 +91,14 @@ export const FFMPEG_AUDIO_PROBE_MAX_BYTES = 64 * 1024 * 1024;
 export function shouldProbeAudioStreamsWithFfmpeg(audioTrackCount: number | undefined, fileSize: number): boolean {
   if (audioTrackCount !== undefined && audioTrackCount > 1) return false;
   return audioTrackCount === undefined || fileSize <= FFMPEG_AUDIO_PROBE_MAX_BYTES;
+}
+
+/** Work, in pixels, that a browser tab converts while the user waits: 10 seconds of 1080p at 30 frames a second, a minute or so. */
+export const TAB_CONVERSION_MAX_PIXELS = 1920 * 1080 * 30 * 10;
+
+/** Whether an undecodable video is converted on import. A longer one is brought in as it is, with a warning, and played through a proxy. */
+export function canConvertInTab({ width, height, frameRate, duration }: { width: number; height: number; frameRate?: number; duration: number }): boolean {
+  return width * height * (frameRate || 30) * duration <= TAB_CONVERSION_MAX_PIXELS;
 }
 
 export class MediaImportService {
@@ -194,28 +202,32 @@ export class MediaImportService {
         metadata.canDecodeVideo = true;
       }
 
+      // Sound that plays says nothing about the picture: a phone's HEVC clip used to come in black without a word.
+      const playable = metadata.hasVideo ? (metadata.canDecodeVideo ?? metadata.canDecode) : metadata.canDecode;
       const needsTranscode =
         !nativeDecoded &&
-        (!metadata.canDecode ||
+        (!playable ||
           (file.type === "video/quicktime" &&
             !(await this.canBrowserPlay(file))));
 
       if (needsTranscode) {
-        if (!metadata.canDecode) {
+        if (!playable) {
           warnings.push(
             CODEC_UNSUPPORTED_WARNING,
           );
         }
 
-        if (opts.useFallback) {
+        if (opts.useFallback && (nativeMediaAvailable() || !metadata.hasVideo || canConvertInTab(metadata))) {
           try {
-            return await this.importWithFallback(file, opts, {
+            opts.onProgress?.("Converting the video so that this browser can play it");
+            const converted = await this.importWithFallback(file, opts, {
               format: "mp4",
               videoCodec: "libx264",
               audioCodec: "aac",
               videoBitrate: "5M",
               audioBitrate: "192k",
-            });
+            }, !playable);
+            return playable || !converted.success ? converted : { ...converted, warnings: [convertedCopyNotice(), ...(converted.warnings ?? [])] };
           } catch {
             // Continue with original file, just with warning
           }
@@ -379,6 +391,8 @@ export class MediaImportService {
     file: File,
     opts: Required<MediaImportOptions>,
     transcodeOpts?: TranscodeOptions,
+    /** The project keeps the copy, because the original is of no use here. */
+    keepCopy = true,
   ): Promise<MediaImportResult> {
     const container: "mp4" | "webm" | "mov" = transcodeOpts?.format === "mp4" ? "mp4" : "webm";
     const compatibleBlob = nativeMediaAvailable()
@@ -401,8 +415,8 @@ export class MediaImportService {
     const metadata = await this.mediaEngine.extractMetadata(compatibleFile);
     const mediaType = inferMediaType(compatibleFile.type) || "video";
 
-    // Probe original file for audio tracks since WebM transcode may lose them
-    if (shouldProbeAudioStreamsWithFfmpeg(metadata.audioTrackCount, file.size)) {
+    // Probe the original for audio tracks, which the copy may lack, when the project keeps the original
+    if (!keepCopy && shouldProbeAudioStreamsWithFfmpeg(metadata.audioTrackCount, file.size)) {
       try {
         const probeResult = await this.probeAudioStreamsCompat(file);
         if (probeResult.audioStreamCount > 1) {
@@ -444,6 +458,7 @@ export class MediaImportService {
       name: file.name,
       type: mediaType,
       blob: compatibleFile,
+      ...(keepCopy ? { convertedCopy: true as const } : {}),
       metadata,
       thumbnails,
       waveformData,

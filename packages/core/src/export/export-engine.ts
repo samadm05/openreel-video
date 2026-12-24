@@ -81,7 +81,7 @@ import { exportRenderTime, frameStartTime } from "../video/frame-time";
 import { addStageTime, resetStageProfile, stageProfileSnapshot } from "../video/frame-stage-profile";
 import { isolateStem, planStems } from "./stem-export";
 import { resolveWebCodecsExportLimits } from "./webcodecs-limits";
-import { checkBrowserExportCapability, getVideoExportValidationError, getMissingExportMedia } from "./browser-capabilities";
+import { checkBrowserExportCapability, getVideoExportValidationError, getMissingExportMedia, getUndecodableExportMedia } from "./browser-capabilities";
 import {
   getMediaItemCapabilities,
   trackHasAudioItems,
@@ -305,6 +305,8 @@ export class ExportEngine {
     const exportDuration = Math.min(range?.endTime ?? timelineDuration, timelineDuration) - exportStart;
     const missingMedia = getMissingExportMedia(project, range);
     if (missingMedia.length) return { success: false, error: this.createError("INVALID_SETTINGS", `Relink the original media before exporting: ${missingMedia.join(", ")}`, "preparing") };
+    const undecodable = await this.undecodablePictureError(project, range);
+    if (undecodable) return { success: false, error: undecodable };
     const initialValidation = getVideoExportValidationError(fullSettings, timelineDuration);
     if (initialValidation) return { success: false, error: this.createError("INVALID_SETTINGS", initialValidation, "preparing") };
 
@@ -1120,6 +1122,8 @@ export class ExportEngine {
       const total = range.endFrame - range.startFrame + 1;
       const frames: Uint8Array[] = [];
       let bytes = 0;
+      const undecodable = await this.undecodablePictureError(project, options.range);
+      if (undecodable) throw undecodable;
       yield this.createProgress("preparing", 0, total, 0, 0);
       for (let i = 0; i < total; i++) {
         if (this.abortController.signal.aborted) throw this.createError("CANCELLED", "Export cancelled by user", "rendering");
@@ -1185,6 +1189,8 @@ export class ExportEngine {
       const budget = validateGifFrameBudget(width, height, total);
       if (budget) throw this.createError("INVALID_SETTINGS", budget, "preparing");
       const frames: GifFrame[] = [];
+      const undecodable = await this.undecodablePictureError(project, options.range);
+      if (undecodable) throw undecodable;
       yield this.createProgress("preparing", 0, total, 0, 0);
       for (let i = 0; i < total; i++) {
         if (this.abortController.signal.aborted) throw this.createError("CANCELLED", "Export cancelled by user", "rendering");
@@ -1922,6 +1928,13 @@ export class ExportEngine {
       bytesWritten,
       currentBitrate: elapsed > 0 ? (bytesWritten * 8) / elapsed : 0,
     };
+  }
+
+  /** Set when a clip would come out black because nothing here can decode it. Every export of a picture asks first. */
+  private async undecodablePictureError(project: Project, range?: { startTime: number; endTime: number }): Promise<ExportError | null> {
+    const names = await getUndecodableExportMedia(project, range);
+    if (!names.length) return null;
+    return this.createError("UNSUPPORTED_CODEC", `This browser cannot decode the picture of ${names.join(", ")}, so it would be black in the export. Export in a browser that plays the file or in the OpenReel desktop app, or replace it with an H.264 copy.`, "preparing");
   }
 
   private createError(

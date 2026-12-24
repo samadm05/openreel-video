@@ -139,6 +139,8 @@ export function createMediaSlice(set: Set, get: Get): MediaSlice {
         }
 
         const processedMedia = importResult.media;
+        // What the project keeps, saves and exports: the file itself, or the copy made because it cannot be decoded here.
+        const kept = processedMedia.convertedCopy ? processedMedia.blob : file;
 
         let thumbnailUrl: string | null = null;
         const filmstripThumbnails: { timestamp: number; url: string }[] = [];
@@ -191,7 +193,7 @@ export function createMediaSlice(set: Set, get: Get): MediaSlice {
         if (mediaType === "video" && !thumbnailUrl) {
           try {
             const thumbs = await mediaBridge.generateThumbnailsForMedia(
-              processedMedia.blob ?? file,
+              kept,
               mediaType,
             );
             if (!ownsRequest()) return unavailableResult();
@@ -217,7 +219,7 @@ export function createMediaSlice(set: Set, get: Get): MediaSlice {
           name: file.name,
           type: mediaType,
           fileHandle: null,
-          blob: file,
+          blob: kept,
           metadata: {
             ...(source?.stockSource ? { stockSource: { ...source.stockSource } } : {}),
             ...(mediaType === "audio" && source ? { soundLibraryId: source.soundLibraryId } : {}),
@@ -231,7 +233,7 @@ export function createMediaSlice(set: Set, get: Get): MediaSlice {
             channels: processedMedia.metadata.channels || 0,
             audioTrackCount: processedMedia.metadata.audioTrackCount,
             ...(processedMedia.metadata.audioStreamChannels ? { audioStreamChannels: processedMedia.metadata.audioStreamChannels } : {}),
-            fileSize: file.size,
+            fileSize: kept.size,
             hasVideo: processedMedia.metadata.hasVideo,
             hasAudio: processedMedia.metadata.hasAudio,
             ...detectedSourceColor(processedMedia.metadata.sourceColor, nativeSourceColor),
@@ -280,7 +282,7 @@ export function createMediaSlice(set: Set, get: Get): MediaSlice {
           await saveMediaBlob(
             updatedProject.id,
             newMediaItem.id,
-            file,
+            kept,
             newMediaItem.metadata,
           );
         } catch (err) {
@@ -296,9 +298,9 @@ export function createMediaSlice(set: Set, get: Get): MediaSlice {
             try {
               const beforeRetry = get();
               if (beforeRetry.project.id !== updatedProject.id || beforeRetry.actionExecutor !== actionExecutor ||
-                !beforeRetry.project.mediaLibrary.items.some(item => item.id === newMediaItem.id && item.blob === file && !item.thumbnailUrl)) return;
+                !beforeRetry.project.mediaLibrary.items.some(item => item.id === newMediaItem.id && item.blob === kept && !item.thumbnailUrl)) return;
               const thumbs = await mediaBridge.generateThumbnailsForMedia(
-                newMediaItem.blob ?? file,
+                kept,
                 mediaType,
               );
               if (thumbs.length > 0) {
@@ -307,7 +309,7 @@ export function createMediaSlice(set: Set, get: Get): MediaSlice {
                 const mediaIndex = currentProject.mediaLibrary.items.findIndex(
                   (m) => m.id === newMediaItem.id,
                 );
-                if (mediaIndex !== -1 && currentProject.mediaLibrary.items[mediaIndex].blob === file) {
+                if (mediaIndex !== -1 && currentProject.mediaLibrary.items[mediaIndex].blob === kept) {
                   const updatedItems = [...currentProject.mediaLibrary.items];
                   updatedItems[mediaIndex] = {
                     ...updatedItems[mediaIndex],
@@ -417,6 +419,8 @@ export function createMediaSlice(set: Set, get: Get): MediaSlice {
         }
 
         const processedMedia = importResult.media;
+        // What the project keeps, saves and exports: the file itself, or the copy made because it cannot be decoded here.
+        const kept = processedMedia.convertedCopy ? processedMedia.blob : file;
 
         let thumbnailUrl: string | null = null;
         const filmstripThumbnails: { timestamp: number; url: string }[] = [];
@@ -464,7 +468,7 @@ export function createMediaSlice(set: Set, get: Get): MediaSlice {
         if (mediaType === "video" && !thumbnailUrl) {
           try {
             const thumbs = await mediaBridge.generateThumbnailsForMedia(
-              processedMedia.blob ?? file,
+              kept,
               mediaType,
             );
             if (!ownsReplacement()) return unavailableResult();
@@ -499,7 +503,7 @@ export function createMediaSlice(set: Set, get: Get): MediaSlice {
           name: file.name,
           type: mediaType,
           fileHandle: null,
-          blob: file,
+          blob: kept,
           metadata: {
             duration: processedMedia.metadata.duration || 0,
             width: processedMedia.metadata.width || 0,
@@ -510,7 +514,7 @@ export function createMediaSlice(set: Set, get: Get): MediaSlice {
             channels: processedMedia.metadata.channels || 0,
             audioTrackCount: processedMedia.metadata.audioTrackCount,
             ...(processedMedia.metadata.audioStreamChannels ? { audioStreamChannels: processedMedia.metadata.audioStreamChannels } : {}),
-            fileSize: file.size,
+            fileSize: kept.size,
             hasVideo: processedMedia.metadata.hasVideo,
             hasAudio: processedMedia.metadata.hasAudio,
             ...detectedSourceColor(processedMedia.metadata.sourceColor, nativeSourceColor),
@@ -553,7 +557,7 @@ export function createMediaSlice(set: Set, get: Get): MediaSlice {
           await saveMediaBlob(
             currentProject.id,
             updatedItem.id,
-            file,
+            kept,
             updatedItem.metadata,
           );
         } catch (error) {
@@ -569,9 +573,9 @@ export function createMediaSlice(set: Set, get: Get): MediaSlice {
             try {
               const beforeRetry = get();
               if (beforeRetry.project.id !== project.id || beforeRetry.actionExecutor !== actionExecutor ||
-                !beforeRetry.project.mediaLibrary.items.some(item => item.id === mediaId && item.blob === file && !item.thumbnailUrl)) return;
+                !beforeRetry.project.mediaLibrary.items.some(item => item.id === mediaId && item.blob === kept && !item.thumbnailUrl)) return;
               const thumbs = await mediaBridge.generateThumbnailsForMedia(
-                updatedItem.blob ?? file,
+                kept,
                 updatedItem.type,
               );
               if (thumbs.length > 0) {
@@ -579,7 +583,7 @@ export function createMediaSlice(set: Set, get: Get): MediaSlice {
                 if (
                   currentProject.id !== project.id ||
                   get().actionExecutor !== actionExecutor ||
-                  currentProject.mediaLibrary.items.find((item) => item.id === mediaId)?.blob !== file
+                  currentProject.mediaLibrary.items.find((item) => item.id === mediaId)?.blob !== kept
                 ) return;
                 const updatedItemsWithThumbs =
                   currentProject.mediaLibrary.items.map((item) =>

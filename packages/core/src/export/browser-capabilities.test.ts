@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { checkBrowserExportCapability, getMissingExportMedia, getVideoExportValidationError } from "./browser-capabilities";
+import { checkBrowserExportCapability, getMissingExportMedia, getUndecodableExportMedia, getVideoExportValidationError } from "./browser-capabilities";
 import { DEFAULT_VIDEO_SETTINGS } from "./types";
 import type { Project } from "../types/project";
 
@@ -62,5 +62,19 @@ describe("browser export preflight", () => {
     const project = { timeline: { tracks: [{ clips: [{ mediaId: "missing", startTime: 0, duration: 2 }, { mediaId: "ready", startTime: 2, duration: 2 }] }] }, mediaLibrary: { items: [{ id: "missing", name: "Missing.mp4", type: "video", blob: null }, { id: "ready", type: "video", blob: new Blob(["original"]) }] } } as unknown as Project;
     expect(getMissingExportMedia(project, { startTime: 2, endTime: 4 })).toEqual([]);
     expect(getMissingExportMedia(project, { startTime: 1, endTime: 4 })).toEqual(["Missing.mp4"]);
+  });
+  it("names the videos in the picture that cannot be decoded, not the ones that are only heard or hidden", async () => {
+    const video = (id: string) => ({ id, name: `${id}.mov`, type: "video", blob: new Blob([id]) });
+    const track = (type: string, mediaId: string, startTime = 0, hidden = false) => ({ type, hidden, clips: [{ mediaId, startTime, duration: 2 }] });
+    const project = {
+      timeline: { tracks: [track("video", "phone"), track("video", "compound:nest", 2), track("video", "fine"), track("audio", "heard"), track("video", "unseen", 0, true), track("image", "logo")] },
+      compoundClips: [{ id: "nest", content: { tracks: [track("video", "nested"), track("audio", "heard")] } }],
+      mediaLibrary: { items: [...["phone", "nested", "fine", "heard", "unseen", "unused"].map(video), { id: "logo", name: "logo.png", type: "image", blob: new Blob(["png"]) }] },
+    } as unknown as Project;
+    const decodable = async (blob: Blob) => (await blob.text()) === "fine";
+    expect(await getUndecodableExportMedia(project, undefined, decodable)).toEqual(["phone.mov", "nested.mov"]);
+    expect(await getUndecodableExportMedia(project, { startTime: 2, endTime: 4 }, decodable)).toEqual(["nested.mov"]);
+    // A file that cannot be probed at all is left to the renderer.
+    expect(await getUndecodableExportMedia(project)).toEqual([]);
   });
 });

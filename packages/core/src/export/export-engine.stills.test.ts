@@ -6,6 +6,9 @@ import { readZipStore } from "./zip";
 import type { ExportProgress, ExportResult } from "./types";
 import type { Project } from "../types/project";
 
+const undecodable = vi.hoisted(() => vi.fn(async () => [] as string[]));
+vi.mock("./browser-capabilities", async (original) => ({ ...(await original<typeof import("./browser-capabilities")>()), getUndecodableExportMedia: undecodable }));
+
 const renderTimes: number[] = [];
 const renderFrame = vi.fn(async (_project: unknown, time: number) => {
   renderTimes.push(time);
@@ -160,5 +163,16 @@ describe("ExportEngine GIF", () => {
     const { result } = await drain(engine.exportGif(project(600, 30), { fps: 10, width: 4096, height: 2160 }));
     expect(result.success).toBe(false);
     expect(result.error?.message).toMatch(/memory|frames/);
+  });
+});
+
+describe("a clip whose picture cannot be decoded", () => {
+  it.each(["GIF", "image sequence", "video"])("refuses the %s before drawing a frame, and names the file", async (kind) => {
+    const engine = await makeEngine();
+    undecodable.mockResolvedValueOnce(["phone.mov"]);
+    const { result } = await drain(
+      kind === "GIF" ? engine.exportGif(project(1)) : kind === "image sequence" ? engine.exportImageSequenceZip(project(1)) : engine.exportVideo(project(1), { width: 640, height: 360 }));
+    expect(result).toMatchObject({ success: false, error: { code: "UNSUPPORTED_CODEC", message: expect.stringMatching(/cannot decode the picture of phone\.mov/) } });
+    expect(renderFrame).not.toHaveBeenCalled();
   });
 });
