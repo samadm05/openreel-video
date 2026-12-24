@@ -9,6 +9,7 @@ import { loadAudioBuffer } from "../../../utils/load-audio-buffer";
 import { audioBufferToWhisperSamples } from "../../../utils/whisper-audio";
 import { DEFAULT_WHISPER_MODEL, WHISPER_MODELS, isWhisperModelKey, type WhisperModelKey } from "../../../workers/whisper-models";
 import { isDesktopRenderer } from "../../../workers/whisper-threads";
+import type { SpokenWord } from "../../../workers/whisper-words";
 import { translateNow } from "@openreel/i18n/translate";
 
 export const CAPTION_STYLE_PRESETS = [
@@ -54,6 +55,7 @@ export interface AutoCaptionOptions {
 interface WorkerChunk {
   text: string;
   timestamp: [number | null, number | null];
+  words?: readonly SpokenWord[];
 }
 
 type WorkerState = "idle" | "loading" | "ready";
@@ -65,7 +67,7 @@ interface CaptionOwner {
   sourceTrackId?: string;
   sourceLabel?: string;
 }
-interface CaptionTranscriptSegment extends TranscriptionSegment { sourceClipId?: string }
+interface CaptionTranscriptSegment extends TranscriptionSegment { sourceClipId?: string; words?: { startTime: number; endTime: number }[] }
 
 export function useAutoCaptions({ clipId, clipIds, sourceTrackId, sourceLabel, maxWordsPerLine = 5, initialLanguage = "en", initialStyle = "default", initialHighlightWords, initialRemoveFillers = false, referenceStyles = false, onLanguageChange, onStyleChange }: AutoCaptionOptions) {
   const projectId = useProjectStore((state) => state.project.id);
@@ -432,6 +434,10 @@ export function useAutoCaptions({ clipId, clipIds, sourceTrackId, sourceLabel, m
               ),
               confidence: 1,
               sourceClipId: clip.id,
+              words: chunk.words?.map((word) => ({
+                startTime: Math.min(clipEndTime, clip.startTime + word.start / playbackSpeed),
+                endTime: Math.min(clipEndTime, clip.startTime + word.end / playbackSpeed),
+              })),
             };
           })
           .filter(
@@ -481,7 +487,7 @@ export function useAutoCaptions({ clipId, clipIds, sourceTrackId, sourceLabel, m
     const store = useProjectStore.getState();
     store.beginHistoryGroup("Add generated captions");
     timeline.lockPlayback("Adding captions");
-    const cues = segments.flatMap(segment => splitCaptionIntoSingleLineCues(segment.text, segment.startTime, segment.endTime, maxWordsPerLine)
+    const cues = segments.flatMap(segment => splitCaptionIntoSingleLineCues(segment.text, segment.startTime, segment.endTime, maxWordsPerLine, segment.words)
       .map(cue => ({ ...cue, sourceClipId: segment.sourceClipId ?? owner.sources[0].clip.id })))
       .map(cue => ({ ...cue, text: removeFillers ? removeCaptionFillers(cue.text) : cue.text })).filter(cue => cue.text);
     let addedCount = 0;

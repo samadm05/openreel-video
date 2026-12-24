@@ -4,16 +4,18 @@ import { loadAudioBuffer } from "../../utils/load-audio-buffer";
 import { audioBufferToWhisperSamples } from "../../utils/whisper-audio";
 import { DEFAULT_WHISPER_MODEL, WHISPER_MODELS, type WhisperModelKey } from "../../workers/whisper-models";
 import { isDesktopRenderer } from "../../workers/whisper-threads";
+import type { SpokenWord } from "../../workers/whisper-words";
 
 interface WorkerChunk {
   text: string;
   timestamp: [number | null, number | null];
+  words?: readonly SpokenWord[];
 }
 
 export const mediaBlobOf = async (media: MediaItem): Promise<Blob | null> =>
   media.blob ?? (media.fileHandle ? await media.fileHandle.getFile().catch(() => null) : null);
 
-/** Whisper phrase chunks as cues in source seconds (word timings inside a phrase are estimated by the transcript model). */
+/** Whisper phrases as cues in source seconds. Without word times, the transcript model estimates them and says so. */
 export function chunksToCues(chunks: readonly WorkerChunk[], duration: number, idPrefix: string): Subtitle[] {
   const cues: Subtitle[] = [];
   for (const chunk of chunks) {
@@ -22,7 +24,8 @@ export function chunksToCues(chunks: readonly WorkerChunk[], duration: number, i
     const startTime = Math.max(0, chunk.timestamp?.[0] ?? 0);
     const rawEnd = chunk.timestamp?.[1] ?? startTime + 3;
     const endTime = Math.max(startTime + 0.05, duration > 0 ? Math.min(duration, rawEnd) : rawEnd);
-    cues.push({ id: `${idPrefix}-${cues.length}`, text, startTime, endTime });
+    const words = chunk.words?.map((word) => ({ text: word.text, startTime: word.start, endTime: word.end }));
+    cues.push({ id: `${idPrefix}-${cues.length}`, text, startTime, endTime, ...(words?.length ? { words } : {}) });
   }
   return cues;
 }
@@ -60,7 +63,7 @@ export async function transcribeMediaItem(media: MediaItem, options: TranscribeO
           if (type === "model-progress") {
             const value = Number(event.data.progress ?? 0);
             options.onProgress?.(0.2 + Math.min(1, value > 1 ? value / 100 : value) * 0.3, "Loading the speech model…");
-          } else if (type === "transcription-progress") options.onProgress?.(0.6, "Transcribing on this device…");
+          } else if (type === "transcription-progress") options.onProgress?.(0.5 + 0.5 * Math.min(1, Math.max(0, Number(event.data.progress ?? 0))), "Transcribing on this device…");
           else if (type === "result") resolve((event.data.chunks as WorkerChunk[] | undefined) ?? []);
           else if (type === "error") reject(new Error(String(event.data.message ?? "Local transcription failed.")));
         });

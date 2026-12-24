@@ -32,6 +32,9 @@ export function ortRuntimePlugin(): Plugin {
         if (!req.url?.startsWith("/ort/") || !(ORT_RUNTIME_FILES as readonly string[]).includes(name)) return next();
         res.setHeader("Content-Type", MIME[name.slice(name.lastIndexOf("."))] ?? "application/octet-stream");
         res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+        // The runtime starts its threads from the .mjs. On an isolated page the browser refuses a worker script without this
+        // header, and the runtime then waits for its threads forever.
+        res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
         res.end(readFileSync(join(dir, name)));
       });
     },

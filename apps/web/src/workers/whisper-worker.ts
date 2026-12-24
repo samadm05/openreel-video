@@ -1,13 +1,16 @@
 /// <reference lib="webworker" />
 
-import { env, pipeline } from "@huggingface/transformers";
+import { env, pipeline, Tensor } from "@huggingface/transformers";
+import { isSoftwareGpuAdapter, requestRenderAdapter } from "@openreel/core/video/renderer-factory";
 import {
   DEFAULT_WHISPER_MODEL,
   WHISPER_MODELS,
   isWhisperModelKey,
   type WhisperModelKey,
 } from "./whisper-models";
+import { soundTrimmer, speechWindows } from "./speech-windows";
 import { ortWasmPathsFor, pickOnnxThreads } from "./whisper-threads";
+import { phrasesFromWords, phrasesWithoutWords, type WhisperChunk, type WhisperPhrase } from "./whisper-words";
 
 const MODEL_HOST = "https://huggingface.co/";
 
@@ -34,16 +37,16 @@ function configureThreads(desktop: boolean): void {
 
 interface WhisperOutput {
   text: string;
-  chunks?: Array<{
-    text: string;
-    timestamp: [number | null, number | null];
-  }>;
+  chunks?: WhisperChunk[];
 }
 
-type WhisperPipeline = (
-  audio: Float32Array,
-  options: Record<string, unknown>,
-) => Promise<WhisperOutput | WhisperOutput[]>;
+interface WhisperPipeline {
+  (audio: Float32Array, options: Record<string, unknown>): Promise<WhisperOutput | WhisperOutput[]>;
+  processor: (audio: Float32Array) => Promise<{ input_features: Tensor }>;
+  model: ((inputs: Record<string, Tensor>) => Promise<{ logits: Tensor }>) & {
+    generation_config?: { lang_to_id?: Record<string, number>; decoder_start_token_id?: number } | null;
+  };
+}
 const createPipeline = pipeline as unknown as (
   task: string,
   model: string,
@@ -81,9 +84,10 @@ async function createWhisperModel(
   modelKey: WhisperModelKey,
 ): Promise<LoadedWhisperModel> {
   const modelId = WHISPER_MODELS[modelKey].id;
-  const canUseWebGPU = modelKey === "accurate" && "gpu" in navigator;
+  // A GPU emulated in software runs the model many times slower than the CPU does directly.
+  const adapter = modelKey === "accurate" ? await requestRenderAdapter() : null;
 
-  if (canUseWebGPU) {
+  if (adapter && !isSoftwareGpuAdapter(adapter)) {
     try {
       const transcriber = await createPipeline(
         "automatic-speech-recognition",
@@ -127,6 +131,55 @@ function loadModel(
   return modelPromise;
 }
 
+const SAMPLE_RATE = 16_000;
+/** Listening to a few places is enough to tell the language. */
+const LANGUAGE_SAMPLES = 3;
+
+/** The spoken language, as the model hears it. The library itself assumes English when no language is given. */
+async function detectLanguage(transcriber: WhisperPipeline, pieces: readonly Float32Array[]): Promise<string | undefined> {
+  const { lang_to_id: languages, decoder_start_token_id: startToken } = transcriber.model.generation_config ?? {};
+  if (!languages || startToken === undefined) return undefined;
+  const entries = Object.entries(languages);
+  const step = Math.max(1, Math.floor(pieces.length / LANGUAGE_SAMPLES));
+  const totals = entries.map(() => 0);
+  for (const piece of pieces.filter((_, i) => i % step === 0).slice(0, LANGUAGE_SAMPLES)) {
+    const { input_features } = await transcriber.processor(piece);
+    const { logits } = await transcriber.model({ input_features, decoder_input_ids: new Tensor("int64", [BigInt(startToken)], [1, 1]) });
+    const scores = (logits.data as Float32Array).slice(-logits.dims[logits.dims.length - 1]);
+    const heard = entries.map(([, id]) => scores[id]), top = Math.max(...heard);
+    const weights = heard.map((score) => Math.exp(score - top)), sum = weights.reduce((a, b) => a + b, 0);
+    weights.forEach((weight, i) => { totals[i] += weight / sum; });
+  }
+  // "<|en|>" → "en"
+  return entries[totals.indexOf(Math.max(...totals))][0].slice(2, -2);
+}
+
+async function transcribe(transcriber: WhisperPipeline, audio: Float32Array, language: string | undefined, onProgress: (fraction: number) => void): Promise<WhisperPhrase[]> {
+  const windows = speechWindows(audio, SAMPLE_RATE);
+  if (!windows.length) return [];
+  const spoken = language ?? await detectLanguage(transcriber, windows.map(({ start, end }) => audio.subarray(start, end))).catch((error) => {
+    console.warn("[Whisper] The language could not be detected", error);
+    return undefined;
+  });
+  const run = async (piece: Float32Array, timestamps: "word" | true) => {
+    const output = await transcriber(piece, { language: spoken, task: "transcribe", return_timestamps: timestamps });
+    return (Array.isArray(output) ? output[0] : output).chunks ?? [];
+  };
+  const heard = soundTrimmer(audio, SAMPLE_RATE);
+  const phrases: WhisperPhrase[] = [];
+  for (const [index, { start, end }] of windows.entries()) {
+    const piece = audio.subarray(start, end), offset = start / SAMPLE_RATE, length = piece.length / SAMPLE_RATE;
+    try {
+      phrases.push(...phrasesFromWords(await run(piece, "word"), offset, length, heard));
+    } catch (error) {
+      console.warn("[Whisper] No word times for this part; using phrase times", error);
+      phrases.push(...phrasesWithoutWords(await run(piece, true), offset, length));
+    }
+    onProgress((index + 1) / windows.length);
+  }
+  return phrases;
+}
+
 self.onmessage = async (
   event: MessageEvent<{
     requestId: string;
@@ -151,18 +204,11 @@ self.onmessage = async (
     if (!audio?.length) throw new Error("The selected clip has no decodable audio.");
 
     post(requestId, { type: "transcription-progress", progress: 0.05 });
-    const output = await transcriber(audio, {
-      language,
-      task: "transcribe",
-      return_timestamps: true,
-      chunk_length_s: 30,
-      stride_length_s: 5,
-    });
-    const result = Array.isArray(output) ? output[0] : output;
+    const phrases = await transcribe(transcriber, audio, language, (progress) => post(requestId, { type: "transcription-progress", progress }));
     post(requestId, {
       type: "result",
-      text: result.text,
-      chunks: result.chunks ?? [],
+      text: phrases.map((phrase) => phrase.text).join(" "),
+      chunks: phrases,
       model: modelKey,
       backend,
     });

@@ -76,6 +76,17 @@ describe("caption reflow", () => {
     ]);
   });
 
+  it("follows the spoken words when their times are known, and ignores them once the text was edited", () => {
+    const timing = [[1, 1.2], [1.2, 1.5], [4, 4.4], [4.5, 5]].map(([startTime, endTime]) => ({ startTime, endTime }));
+    expect(splitCaptionIntoSingleLineCues("one two three four", 1, 5, 2, timing)).toEqual([
+      { text: "one two", startTime: 1, endTime: 1.5 },
+      { text: "three four", startTime: 4, endTime: 5 },
+    ]);
+    // A short breath does not make the caption blink.
+    expect(splitCaptionIntoSingleLineCues("three four", 4, 5, 1, timing.slice(2))[0].endTime).toBe(4.5);
+    expect(splitCaptionIntoSingleLineCues("one two three", 0, 3, 2, timing)[0]).toEqual({ text: "one two", startTime: 0, endTime: 2 });
+  });
+
   it("removes embedded line breaks from a single cue", () => {
     expect(splitCaptionIntoSingleLineCues("one two\nthree", 0, 3, 5)).toEqual([
       { text: "one two three", startTime: 0, endTime: 3 },

@@ -141,11 +141,15 @@ interface SingleLineCaptionCue {
  * Split one caption cue into sequential, single-line cues. Timing is divided
  * proportionally by word count so the resulting cues remain contiguous.
  */
+const CUE_BRIDGE_SECONDS = 0.4;
+
 export function splitCaptionIntoSingleLineCues(
   value: string,
   startTime: number,
   endTime: number,
   maxWordsPerCue: number,
+  /** When each word is spoken. Without it, or when the text was edited since, the time is shared out evenly. */
+  timing?: readonly { readonly startTime: number; readonly endTime: number }[],
 ): SingleLineCaptionCue[] {
   const maxWords = Math.max(1, Math.floor(maxWordsPerCue));
   const words = value.trim().split(/\s+/).filter(Boolean);
@@ -155,11 +159,19 @@ export function splitCaptionIntoSingleLineCues(
   const safeEnd = Math.max(safeStart + 0.1, endTime);
   const duration = safeEnd - safeStart;
   const cues: SingleLineCaptionCue[] = [];
+  const spoken = timing?.length === words.length ? timing : null;
 
   for (let index = 0; index < words.length; index += maxWords) {
     const cueWords = words.slice(index, index + maxWords);
-    const cueStart = safeStart + duration * (index / words.length);
-    const cueEnd = safeStart + duration * ((index + cueWords.length) / words.length);
+    const next = index + cueWords.length;
+    let cueStart = safeStart + duration * (index / words.length);
+    let cueEnd = safeStart + duration * (next / words.length);
+    if (spoken) {
+      cueStart = Math.max(safeStart, spoken[index].startTime);
+      cueEnd = Math.max(cueStart + 0.1, Math.min(safeEnd, spoken[next - 1].endTime));
+      // A caption that blinks off for a moment between two words is harder to read than one that stays.
+      if (spoken[next] && spoken[next].startTime - cueEnd < CUE_BRIDGE_SECONDS) cueEnd = Math.max(cueStart + 0.05, spoken[next].startTime);
+    }
     cues.push({
       text: cueWords.join(" "),
       startTime: cueStart,

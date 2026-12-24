@@ -17,7 +17,7 @@ export const WHISPER_MODELS: Record<WhisperModelKey, WhisperModelDefinition> = {
     description: "Best local accuracy; WebGPU recommended",
   },
   fast: {
-    id: "onnx-community/whisper-tiny",
+    id: "onnx-community/whisper-tiny_timestamped",
     label: "Fast · Whisper Tiny",
     shortLabel: "Whisper Tiny",
     downloadSize: "About 100 MB",

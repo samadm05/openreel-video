@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import { phrasesFromWords, phrasesWithoutWords } from "./whisper-words";
+
+const word = (text: string, start: number | null, end: number | null) => ({ text, timestamp: [start, end] as const });
+
+describe("phrasesFromWords", () => {
+  it("groups words into sentences and breaks at pauses, in recording time", () => {
+    const phrases = phrasesFromWords([word(" We", 0.2, 0.4), word(" clean", 0.4, 0.8), word(" windows.", 0.8, 1.4), word(" By", 1.5, 1.7), word(" hand", 1.7, 2), word(" and", 3.5, 3.7), word(" fast", 3.7, 4)], 10, 5);
+    expect(phrases.map((p) => p.text)).toEqual(["We clean windows.", "By hand", "and fast"]);
+    expect(phrases[0].timestamp).toEqual([10.2, 11.4]);
+    expect(phrases[2].words).toEqual([{ text: "and", start: 13.5, end: 13.7 }, { text: "fast", start: 13.7, end: 14 }]);
+  });
+
+  it("repairs missing, reversed and overlapping times", () => {
+    const [{ words }] = phrasesFromWords([word(" one", 1, 1.6), word(" two", 1.4, 1.3), word(" three", null, null), word(" four", 9, 12)], 0, 4);
+    words!.forEach((w, i) => {
+      expect(w.end).toBeGreaterThan(w.start);
+      expect(w.end).toBeLessThanOrEqual(4);
+      if (i > 0) expect(w.start).toBeGreaterThanOrEqual(words![i - 1].end - 1e-9);
+    });
+  });
+
+  it("joins stray punctuation to its word and keeps languages without spaces together", () => {
+    expect(phrasesFromWords([word(" Really", 0, 0.5), word("?", 0.5, 0.5), word(" Yes", 0.6, 1)], 0, 2).map((p) => p.text)).toEqual(["Really?", "Yes"]);
+    expect(phrasesFromWords([word("窓", 0, 0.5), word("を", 0.5, 0.7), word("拭く。", 0.7, 1.2)], 0, 2)[0].text).toBe("窓を拭く。");
+  });
+
+  it("narrows words to where they are heard before it looks for pauses", () => {
+    const heard = (start: number, end: number): [number, number] => (start === 21 ? [22, end] : [start, end]);
+    const phrases = phrasesFromWords([word(" done", 0.5, 1), word(" next", 1, 2.5)], 20, 4, heard);
+    expect(phrases.map((p) => p.timestamp)).toEqual([[20.5, 21], [22, 22.5]]);
+    expect(phrasesFromWords([word(" odd", 1, 2)], 0, 4, () => [1.5, 1.5])[0].timestamp).toEqual([1, 2]);
+  });
+
+  it("returns nothing for nothing", () => {
+    expect(phrasesFromWords([word("  ", 0, 1)], 0, 2)).toEqual([]);
+  });
+});
+
+it("phrasesWithoutWords keeps phrases inside their piece and claims no word times", () => {
+  expect(phrasesWithoutWords([{ text: " Hello there.", timestamp: [0, 2] }, { text: " Bye", timestamp: [2, null] }], 30, 4)).toEqual([
+    { text: "Hello there.", timestamp: [30, 32] }, { text: "Bye", timestamp: [32, 34] },
+  ]);
+});

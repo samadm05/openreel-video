@@ -250,7 +250,7 @@ export function SourceTranscriptPanel() {
           </p>
         ) : transcript && words.length ? (
           <div data-testid="source-transcript-words" className="leading-[1.9]">
-            {entry?.record?.engine === "whisper" && (
+            {words.some((word) => word.estimated) && (
               <p className="mb-1 text-fg-3">{t("Word times inside each phrase are estimated.")}</p>
             )}
             {transcript.sentences.map((sentence) => (
