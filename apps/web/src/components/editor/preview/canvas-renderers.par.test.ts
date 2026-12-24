@@ -8,6 +8,7 @@ import {
   renderSubtitleToCanvas,
   renderTextClipToCanvas,
   setPreviewSequencePar,
+  setPreviewSequenceSize,
 } from "./canvas-renderers";
 
 /**
@@ -94,6 +95,16 @@ describe("Program monitor Canvas2D overlays at a non-square sequence PAR", () =>
       expect(e.centerX).toBeCloseTo(360, 6);
     });
   }
+
+  it("shrinks titles with the picture when the preview quality is lowered", () => {
+    const renderText = vi.spyOn(titleEngine, "renderText").mockImplementation((_c, w, h) => ({ canvas: {} as OffscreenCanvas, width: w, height: h, textMetrics: { width: 0, height: 0, lines: [] } }));
+    const title = { id: "t1", trackId: "t", startTime: 0, duration: 5, text: "Title", style: { fontFamily: "Arial", fontSize: 48 }, transform: circle.transform, keyframes: [], effects: [] } as never;
+    setPreviewSequenceSize(1080, 1920);
+    void renderTextClipToCanvas(makeGeometryCtx().ctx, title, 540, 960, 0);
+    void renderTextClipToCanvas(makeGeometryCtx().ctx, title, 1080, 1920, 0);
+    setPreviewSequenceSize(0, 0);
+    expect(renderText.mock.calls.map((call) => call[4])).toEqual([{ x: 0.5, y: 0.5 }, { x: 1, y: 1 }]);
+  });
 
   it("leaves a circle round in stored pixels at square PAR", () => {
     setPreviewSequencePar(1);

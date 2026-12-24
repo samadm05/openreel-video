@@ -219,12 +219,27 @@ const segmentColor = (segment: WordSegment, style: Partial<SubtitleStyle>): stri
   return segment.color || segment.style === "highlighted" || segment.style === "active" ? style.highlightColor || "#ffff00" : style.color || "#ffffff";
 };
 
+/** How far a growing word may reach into the space beside it, so that "fire about" never reads "fireabout". */
+const GAP_USED = 0.35;
+
 /**
  * Draw a cue. The preview and the export both end here, so what is previewed is what is rendered. With `time`
  * (sequence seconds) a cue that has an animation style and word timings is drawn as it looks at that moment.
+ * `frameHeight` is the height of the sequence: caption sizes are sequence pixels, and the canvas may be smaller (a
+ * reduced preview, a 720p export) or larger (a 4K export).
  */
-export function drawCaption(ctx: Ctx2D, subtitle: Subtitle, canvasWidth: number, canvasHeight: number, time?: number): void {
+export function drawCaption(ctx: Ctx2D, subtitle: Subtitle, canvasWidth: number, canvasHeight: number, time?: number, frameHeight: number = canvasHeight): void {
   if (!subtitle.text || subtitle.text.trim().length === 0) return;
+  if (frameHeight > 0 && frameHeight !== canvasHeight) {
+    const scale = canvasHeight / frameHeight, { style: look } = subtitle;
+    // A canvas scales the letters and their outline with the drawing, but not a shadow.
+    const shadow = look && { ...look, ...Object.fromEntries((["shadowBlur", "shadowOffsetX", "shadowOffsetY"] as const).flatMap((key) => (look[key] === undefined ? [] : [[key, look[key] * scale]]))) };
+    ctx.save();
+    ctx.scale(scale, scale);
+    drawCaption(ctx, { ...subtitle, style: shadow }, canvasWidth / scale, frameHeight, time);
+    ctx.restore();
+    return;
+  }
   const style: Partial<SubtitleStyle> = subtitle.style ?? {};
   const animated = time !== undefined && !!subtitle.animationStyle && subtitle.animationStyle !== "none" && !!subtitle.words?.length;
   const frame = animated ? renderAnimatedCaption(subtitle, time) : null;
@@ -242,16 +257,19 @@ export function drawCaption(ctx: Ctx2D, subtitle: Subtitle, canvasWidth: number,
     return;
   }
   let next = 0;
+  const space = ctx.measureText(" ").width;
   for (const line of layout.lines) {
     let x = line.x;
     const count = line.text.split(" ").length;
     for (const segment of frame.segments.slice(next, next + count)) {
-      const centerX = x + ctx.measureText(segment.text).width / 2;
+      const width = ctx.measureText(segment.text).width;
+      const centerX = x + width / 2;
+      const scale = count > 1 && width > 0 ? Math.min(segment.scale, 1 + (2 * GAP_USED * space) / width) : segment.scale;
       const centerY = line.y + segment.offsetY;
       ctx.save();
       ctx.globalAlpha *= segment.opacity;
       ctx.translate(centerX, centerY);
-      ctx.scale(segment.scale, segment.scale);
+      ctx.scale(scale, scale);
       ctx.translate(-centerX, -centerY);
       drawCaptionText(ctx, segment.text, x, centerY, segmentColor(segment, style), style);
       ctx.restore();

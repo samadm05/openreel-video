@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { CaptionAnimationStyle, Subtitle } from "../types/timeline";
 import { drawCaption } from "./caption-layout";
 
-interface Drawn { readonly text: string; readonly fill: string; readonly alpha: number; readonly scale: number }
+interface Drawn { readonly text: string; readonly fill: string; readonly alpha: number; readonly scale: number; readonly x: number; readonly y: number; readonly blur: number }
 
 /** What each word looks like on the canvas at one moment. */
-const drawnAt = (subtitle: Subtitle, time?: number): Drawn[] => {
+const drawnAt = (subtitle: Subtitle, time?: number, size: { width?: number; height?: number; frame?: number } = {}): Drawn[] => {
   const out: Drawn[] = [];
-  let state = { fillStyle: "", globalAlpha: 1, scale: 1 };
+  let state = { fillStyle: "", globalAlpha: 1, scale: 1, shadowBlur: 0, x: 0, y: 0 };
   const stack: (typeof state)[] = [];
   const ctx = {
     get fillStyle() { return state.fillStyle; },
@@ -16,14 +16,16 @@ const drawnAt = (subtitle: Subtitle, time?: number): Drawn[] => {
     set globalAlpha(value: number) { state.globalAlpha = value; },
     save: () => { stack.push({ ...state }); },
     restore: () => { state = stack.pop()!; },
-    translate: () => undefined,
+    get shadowBlur() { return state.shadowBlur; },
+    set shadowBlur(value: number) { state.shadowBlur = value; },
+    translate: (x: number, y: number) => { state.x += x * state.scale; state.y += y * state.scale; },
     scale: (x: number) => { state.scale *= x; },
     fillRect: () => undefined,
     strokeText: () => undefined,
-    fillText: (text: string) => { out.push({ text, fill: state.fillStyle, alpha: state.globalAlpha, scale: state.scale }); },
+    fillText: (text: string, x: number, y: number) => { out.push({ text, fill: state.fillStyle, alpha: state.globalAlpha, scale: state.scale, x: state.x + x * state.scale, y: state.y + y * state.scale, blur: state.shadowBlur }); },
     measureText: (text: string) => ({ width: text.length * 10 }),
   } as unknown as CanvasRenderingContext2D;
-  drawCaption(ctx, subtitle, 1000, 500, time);
+  drawCaption(ctx, subtitle, size.width ?? 1000, size.height ?? 500, time, size.frame);
   expect(stack).toHaveLength(0);
   return out;
 };
@@ -58,6 +60,32 @@ describe("drawCaption", () => {
     expect(drawnAt(cue("none"), 1.5)).toEqual(line);
     expect(drawnAt(cue("karaoke", { words: undefined }), 1.5)).toEqual(line);
     expect(drawnAt(cue("karaoke"))).toEqual(line);
+  });
+
+  it("keeps a visible space beside the word that grows", () => {
+    const long = cue("word-highlight", { text: "a tremendously good", words: ["a", "tremendously", "good"].map((text, i) => ({ text, startTime: i, endTime: i + 1 })) });
+    for (const time of [0.5, 1.5, 2.5]) {
+      const words = drawnAt(long, time);
+      expect(Math.max(...words.map((w) => w.scale))).toBeGreaterThan(1);
+      words.slice(1).forEach((word, i) => {
+        const before = words[i], end = before.x + before.text.length * 10 * before.scale;
+        expect(word.x - end, `${before.text} ${word.text} at ${time}`).toBeGreaterThanOrEqual(6);
+      });
+    }
+  });
+
+  it("keeps its size in the picture when the canvas is smaller or larger than the sequence", () => {
+    const shaded = cue("word-highlight", { style: { ...cue().style!, shadowColor: "#000", shadowBlur: 8 } });
+    for (const subtitle of [shaded, { ...shaded, animationStyle: undefined }]) {
+      const full = drawnAt(subtitle, 1.5);
+      for (const scale of [0.25, 2]) drawnAt(subtitle, 1.5, { width: 1000 * scale, height: 500 * scale, frame: 500 }).forEach((word, i) => {
+        expect(word).toMatchObject({ text: full[i].text, fill: full[i].fill });
+        expect(word.scale).toBeCloseTo(full[i].scale * scale, 6);
+        expect(word.x).toBeCloseTo(full[i].x * scale, 6);
+        expect(word.y).toBeCloseTo(full[i].y * scale, 6);
+        expect(word.blur).toBeCloseTo(8 * scale, 6);
+      });
+    }
   });
 
   it("keeps each word on its own line when the caption wraps", () => {

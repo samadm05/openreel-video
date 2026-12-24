@@ -66,6 +66,13 @@ export const setPreviewSequencePar = (par: number | undefined | null): void => {
 
 export const getPreviewSequencePar = (): number => previewSequencePar;
 
+let previewSequenceSize = { width: 0, height: 0 };
+
+/** Frame size of the sequence on the monitor. Text sizes are sequence pixels, while the canvas shrinks with the preview quality. */
+export const setPreviewSequenceSize = (width: number, height: number): void => {
+  previewSequenceSize = { width, height };
+};
+
 async function getThreeJSRenderer(
   width: number,
   height: number,
@@ -716,6 +723,10 @@ const renderTextClipLayer = (
     canvasWidth,
     canvasHeight,
     clipLocalTime,
+    {
+      x: previewSequenceSize.width > 0 ? storedWidth / previewSequenceSize.width : 1,
+      y: previewSequenceSize.height > 0 ? canvasHeight / previewSequenceSize.height : 1,
+    },
   );
   ctx.drawImage(rendered.canvas, 0, 0, storedWidth, canvasHeight);
 };
@@ -1533,7 +1544,7 @@ export const renderSubtitleToCanvas = (
   currentTime?: number,
 ): void => {
   withDisplaySpace(ctx, storedWidth, previewSequencePar, (canvasWidth) => {
-    drawCaption(ctx, subtitle, canvasWidth, canvasHeight, currentTime ?? subtitle.startTime);
+    drawCaption(ctx, subtitle, canvasWidth, canvasHeight, currentTime ?? subtitle.startTime, previewSequenceSize.height || canvasHeight);
   });
 };
 

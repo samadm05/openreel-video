@@ -219,7 +219,7 @@ describe("text preview/export renderer parity", () => {
       3.25,
     );
 
-    expect(renderText).toHaveBeenCalledWith(clip, 1920, 1080, 1.25);
+    expect(renderText).toHaveBeenCalledWith(clip, 1920, 1080, 1.25, { x: 1, y: 1 });
     expect(drawImage).toHaveBeenCalledWith(
       renderedCanvas,
       0,
