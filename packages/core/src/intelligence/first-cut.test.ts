@@ -66,6 +66,11 @@ describe("talking first cut", () => {
     expect(closing).toMatchObject({ mediaId: "after", layer: "main", role: "closer", keepAudio: false });
     expect(plan.segments.filter((s) => s !== closing && s.mediaId === closing.mediaId && s.sourceStart < closing.sourceEnd && s.sourceEnd > closing.sourceStart)).toEqual([]);
     expect(contiguous(plan.segments)).toBeCloseTo(plan.duration, 5);
+    // One long take of the result can both close the cut and be shown over the words.
+    const take = footage.map((e) => e.mediaId === "after" ? { ...e, analysis: { ...e.analysis!, shots: [{ ...e.analysis!.shots[0], start: 0, end: e.duration, keyTime: e.duration / 2 }] } } : e);
+    const shared = planFirstCut(take, brief({ targetDuration: spoken + 4, pacing: "calm", ctaText: "Get a free quote" })).segments.filter((s) => s.mediaId === "after");
+    expect(shared.map((s) => s.layer).sort()).toEqual(["main", "overlay"]);
+    expect(Math.min(...shared.map((s) => s.sourceEnd))).toBeLessThanOrEqual(Math.max(...shared.map((s) => s.sourceStart)));
     // Without a call to action the cut still ends with the last words.
     expect(planFirstCut(footage, asked).duration).toBeCloseTo(spoken, 5);
   });

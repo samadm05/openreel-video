@@ -71,8 +71,8 @@ function describeWindow(entry: FootageEntry, start: number, end: number): { term
   return { terms: new Set(footageTerms(text)), notes: notes.map((n) => n.text) };
 }
 
-/** Usable picture windows of about `length` seconds, a few per long shot, best moments centred where possible. */
-function shotWindows(entries: readonly FootageEntry[], length: number, goal: ReadonlySet<string>): ShotWindow[] {
+/** Usable picture windows of about `length` seconds, a few per long shot, best moments centred where possible. `taken` is not shown again. */
+function shotWindows(entries: readonly FootageEntry[], length: number, goal: ReadonlySet<string>, taken?: ShotWindow): ShotWindow[] {
   const windows: ShotWindow[] = [];
   entries.forEach((entry, order) => {
     if (entry.mediaType === "audio") return;
@@ -84,9 +84,11 @@ function shotWindows(entries: readonly FootageEntry[], length: number, goal: Rea
       const score = 0.5 * (shot?.quality ?? 0.5) + 0.35 * relevance + 0.15 * (shot ? clamp01(shot.motion / 0.25) : 0.2);
       windows.push({ entry, order, start, end, score, stage: stageOf(terms), talking, shot, matched });
     };
-    if (entry.mediaType === "image") { judge(0, length, null); return; }
+    if (entry.mediaType === "image") { if (entry !== taken?.entry) judge(0, length, null); return; }
     const shots = entry.analysis?.shots.length ? entry.analysis.shots : null;
-    for (const shot of shots ?? [{ start: 0, end: entry.duration } as ShotAnalysis]) {
+    const free = (shot: ShotAnalysis) => entry === taken?.entry && taken.start < shot.end && taken.end > shot.start
+      ? [{ ...shot, end: taken.start }, { ...shot, start: taken.end }] : [shot];
+    for (const shot of (shots ?? [{ start: 0, end: entry.duration } as ShotAnalysis]).flatMap(free)) {
       const measured = shots ? shot : null;
       if (measured?.issues.includes("black")) continue;
       // The first and last moments of a take are usually the camera settling.
@@ -272,9 +274,8 @@ function planTalking(entries: readonly FootageEntry[], brief: FirstCutBrief, goa
   // Cutaways: pictures of the subject over long talking stretches, with the voice carrying on underneath.
   const speakers = new Set(spoken.map((e) => e.mediaId));
   const length = SHOT_SECONDS[brief.pacing];
-  const pool = shotWindows(entries.filter((e) => !speakers.has(e.mediaId)), length, goal).filter((w) => w.talking < 0.5)
-    // The picture that closes the cut is not shown before it.
-    .filter((w) => !closing || w.entry !== closing.entry || (w.entry.mediaType !== "image" && (w.end <= closing.start || w.start >= closing.end)))
+  // The picture that closes the cut is not shown before it.
+  const pool = shotWindows(entries.filter((e) => !speakers.has(e.mediaId)), length, goal, closing).filter((w) => w.talking < 0.5)
     .sort((a, b) => b.score - a.score || a.order - b.order || a.start - b.start);
   // One picture from every clip before a second from any of them.
   const turn = new Map<string, number>();
