@@ -30,8 +30,8 @@ A project holds several **sequences** (`packages/core/src/timeline/sequences.ts`
 `stores/chat-store.ts` runs `runTurn` from `packages/agent` with the tools in `services/agent/editing-tools.ts`.
 
 1. Each turn works on an isolated draft (`EditingSession`). The project is untouched until the turn succeeds.
-2. Tool arguments are checked against closed schemas. Unknown fields, ids and ranges come back as structured errors that the model can act on.
-3. On success the draft is committed as one snapshot. A failure, a cancellation, a used-up budget or an edit made by the user in the meantime discards it.
+2. Tool arguments are checked against closed schemas. A call that fails, even halfway, puts the draft back as it was and returns an error the model can act on, so one mistake does not cost the whole turn.
+3. On success the draft is committed as one snapshot. Too many refused calls, a cancellation, a used-up budget or an edit made by the user in the meantime discards it.
 4. With **Review first**, the finished draft becomes a proposal with a list of changes and a rendered picture. Nothing is committed until the user applies it.
 
 Approval modes: ask before deleting, review first, automatic, plan only. A tool can also demand a question of its own, whatever the mode: transcription that would download a model, and saving a preference.

@@ -37,6 +37,7 @@ cd apps/web && pnpm exec playwright test --project gpu --trace off e2e/create-fi
 | `OPENREEL_E2E_PERSON_MODEL=<directory>` | Serve the person detector from `node_modules` and its two `.tflite` models from this directory when the CDNs are blocked. |
 | `OPENREEL_E2E_PERSON_IMAGE=<file>` | A photo of one person for `create-people-framing.spec.ts`. Without it the test is skipped. |
 | `OPENREEL_E2E_SPEECH=fast` or `accurate` | Run `create-from-speech.spec.ts` with the real speech model from `huggingface.co` (100 or 760 MB). |
+| `OPENREEL_E2E_LLM_URL`, `OPENREEL_E2E_LLM_MODEL`, `OPENREEL_E2E_LLM_KEY` | Run `agent-live-model.spec.ts` with a real model on any OpenAI-compatible server. Without them it is skipped. Can cost money with a hosted model. `OPENREEL_E2E_LLM_TURN_MS` allows slow machines more time per request. |
 | `OPENREEL_E2E_DIST` | Test a production bundle built with `VITE_OPENREEL_E2E=1`. Use this for long runs: editing sources reloads the dev server mid-test. |
 | `OPENREEL_E2E_EXPORT_AD=1` | Also export the 30-second ad in `create-first-cut.spec.ts`. Slow without a GPU. |
 
@@ -65,7 +66,7 @@ The three failures were transcript exports that fetch the ffmpeg core from `unpk
 | Check | Result |
 | --- | --- |
 | Typecheck, lint, translations, production build | Pass. Lint reports warnings only |
-| Unit tests | core 7209, web 3688, desktop 822, agent 729, image 82, studio 69, image-core 60, collab 44, fxpkg 39, cloud 27, i18n 26, agent-runner 21, creation 7. All passed; 344 skipped by their own conditions, as before |
+| Unit tests | core 7212, web 3707, desktop 822, agent 737, image 82, studio 69, image-core 60, collab 44, fxpkg 39, cloud 27, i18n 26, agent-runner 21, creation 7. All passed; 344 skipped by their own conditions, as before |
 | End-to-end, existing tests | 73 passed, 1 skipped. Three of them, the transcript exports, need the dev server as noted above |
 | End-to-end, new tests | `agent-review`, `create-first-cut` (2), `caption-animation-parity`, `create-people-framing`, `create-from-speech` (once with each speech model): all passed |
 
@@ -86,12 +87,34 @@ Measured against synthetic speech with known word times: five minutes, 684 words
 
 On a shorter sample of 46 seconds, the old way also wrote two sentences twice.
 
+### Assistant with a real model
+
+`agent-live-model` sends plain requests through the chat panel and checks the project, not the wording. Models ran on this machine's processor through llama.cpp, with a 64k context.
+
+| Request | Granite 4.0 H Tiny | Qwen3.5-4B, first run | Qwen3.5-4B, second run |
+| --- | --- | --- | --- |
+| How long is the timeline, how many clips? | Right | Right | Right |
+| Split at 2 s, delete the first part | Not done, and said so | Done | Done, gap closed too |
+| Yellow title from 2 to 4 s | Done | Done | Done |
+| Make it red and start 1 s later | Red, but not moved, and **claimed it was** | Done | Red, but not moved, and said so |
+| 5-second vertical video with a title | Not finished | Done, with black bars | Done, three shots filling the frame |
+| 5-second vertical ad with hook and call to action | Not tried | Not tried | Done |
+| Start the call to action 0.5 s earlier | Not tried | Not tried | Done, after correcting a wrong id |
+
+Undoing gave the first project back wherever it was checked, and a refused step never changed the project. Tool results became clearer between the runs, which is part of the improvement. After the second run only two result texts changed: how long the timeline is after a delete, and what a cut contains. Qwen had claimed captions that were not there.
+
+With Qwen a request took from half a minute to 11 minutes here. A graphics card or a hosted model is much faster.
+
+Ollama refused the earlier tool list outright. With the 64k setting it now accepts the list and answered with the right first tool call. A whole edit was run through llama.cpp only.
+
+These are few runs on test footage. They show that the assistant works with a real model, not how often it succeeds.
+
 ## Acceptance scenarios
 
 | | Scenario | Status | Evidence |
 | --- | --- | --- | --- |
 | A | Import, trim, text, audio, transition, export | Verified | `edit-integrity`, `prod-smoke`, `export-queue`, `social-audio-export` |
-| B | A request in plain words changes real clips | Verified with a scripted model; **not with a live provider** | `agent-review`, `agent-visual-edit` |
+| B | A request in plain words changes real clips | Verified with a scripted model and with a small local model; **not with a hosted one** | `agent-review`, `agent-visual-edit`, `agent-live-model` |
 | C | Raw business footage to a 30-second vertical ad | Verified on synthetic footage and speech | `create-first-cut`, `create-from-speech` |
 | D | Delete a transcript sentence, stay in sync, undo | Verified | `transcript`, `source-transcripts` |
 | E | Long recording to several shorts | Verified with an imported transcript | `create-first-cut` |
@@ -102,7 +125,8 @@ On a shorter sample of 46 seconds, the old way also wrote two sentences twice.
 
 ## Not verified
 
-- **Any live AI provider.** No key was available. All assistant tests use a scripted model.
+- **Any hosted AI provider.** No key was available. The Anthropic request format, including its caching marks, was checked against the documentation only.
+- **Reviewing frames with a vision model.** The local models were given text only.
 - **Real recordings.** Speech was synthetic, in one English voice, clean and with added noise. Accents, echo, music and several speakers were not tried.
 - **The speech model on a real graphics card.** Only the processor path ran here.
 - **Real camera footage, hardware encoders, Safari, Firefox, Apple Silicon and Windows** were not exercised by this fork.

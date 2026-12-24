@@ -6,7 +6,7 @@ Ordered work for this fork. Status of single features is in [FEATURES.md](FEATUR
 | --- | --- |
 | 1. Baseline | Done |
 | 2. Core editor | Upstream editor passes its suites. One preview and export mismatch found and fixed: animated captions |
-| 3. Assistant edits the real project, with review and rollback | Done with a scripted model. Live provider pending |
+| 3. Assistant edits the real project, with review and rollback | Done, also with a small local model. Hosted provider pending |
 | 4. Media intelligence | On-device analysis, search and cache done. Semantic search pending |
 | 5. Automatic first cut | Done for speech and montage, with people kept in frame |
 | 6. Brand kits, versions, shorts | Mostly done. Reference-driven editing pending |
@@ -14,7 +14,7 @@ Ordered work for this fork. Status of single features is in [FEATURES.md](FEATUR
 
 ## Next, in order
 
-1. **Try a live provider.** Run the acceptance request from AGENTS.md ("30-second ad with a strong hook, fast cuts, animated captions, and a CTA", then two follow-ups) with a real key. Fix what the scripted tests could not show. *Needs: an API key and the cost approved by the user.*
+1. **Try a strong hosted model.** Run the acceptance request from AGENTS.md ("30-second ad with a strong hook, fast cuts, animated captions, and a CTA", then two follow-ups) with `agent-live-model`. A 4-billion-parameter local model already makes a 5-second ad and changes it. *Needs: an API key and the cost approved by the user.*
 2. **Try real recordings.** Phone and camera footage with accents, echo, music and several speakers. Transcription and cutting were checked on synthetic speech only. *Needs: footage from the user.*
 3. **Give MCP and the headless runner the footage tools.** Move the tool bodies behind the shared registry in `packages/agent`.
 4. **Reference pacing.** Measure shot lengths, brightness and caption density of a video the user supplies, and offer them as settings.

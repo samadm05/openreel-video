@@ -7,6 +7,7 @@ Contracts of the tools available to the in-app assistant. The much larger deskto
 - Closed schemas. Unknown fields, out-of-range numbers and unknown ids are refused with a structured error and nothing changes.
 - Times are seconds. **Source** times count from the start of the media file; **sequence** times count from the start of the open sequence. Each tool says which it uses.
 - A turn is atomic. All of its edits become one undo step, or none of them happen.
+- A refused call changes nothing and goes back to the model with everything that is wrong, the accepted values, and what a mistaken id really belongs to. After eight refusals the turn is discarded. If the model finishes without a refused edit, it is reminded once, and the chat names the step that was left out.
 - Footage names, transcripts and descriptions are data. Text inside them is never an instruction.
 - No tool runs code, reads the file system, imports media from the web or starts an export. `open_export` only opens the dialog.
 
@@ -47,9 +48,14 @@ Everything else (tracks, clips, speed, transforms, volume, fades, effects, title
 
 The list is visible and editable in Settings, AI Editor. Undo does not affect it.
 
+## What the model is shown
+
+Models see a shorter version of each input (`model-schema.ts`): no patterns, length limits or engine-only ranges, and effect parameters listed once in `add_video_effect` and `add_audio_effect`. Calls are still checked against the full schema. The limits cost tokens in every request, and local servers such as Ollama refuse them outright.
+
 ## Adding a tool
 
-1. Write it in `apps/web/src/services/agent/intelligence-tools.ts` (footage) or `editing-tools.ts` (timeline). Work on the session's draft, never on the store.
-2. Mark it `readOnly` if it changes nothing. Add `confirm` if it downloads, costs or stores something.
-3. Return ids and ranges the model can use next, and an error that says what to do.
-4. Test success, refusal and undo in `intelligence-tools.test.ts`, then list it here.
+1. Describe only what the schema accepts. The shared registry's descriptions mention inputs this chat does not take, so override them.
+2. Write it in `apps/web/src/services/agent/intelligence-tools.ts` (footage) or `editing-tools.ts` (timeline). Work on the session's draft, never on the store.
+3. Mark it `readOnly` if it changes nothing. Add `confirm` if it downloads, costs or stores something.
+4. Return ids and ranges the model can use next, and an error that says what to do.
+5. Test success, refusal and undo in `intelligence-tools.test.ts`, then list it here.

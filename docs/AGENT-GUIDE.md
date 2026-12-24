@@ -43,6 +43,17 @@ endpoint must allow CORS for the OpenReel origin. HTTP is accepted only for
 localhost. URL credentials, query strings and fragments are rejected; put bearer
 credentials in the API-key field instead.
 
+**Local models need a long context.** An editing request is about 20,000 to 25,000 tokens before you
+type anything, because it describes every tool. Ollama often starts with 4,096. Set the context length to
+64k in Ollama's settings, or start it with:
+
+```bash
+OLLAMA_CONTEXT_LENGTH=65536 ollama serve
+```
+
+The chat says so when a request does not fit. The first request of a session is slow while the model reads
+the tool list; later ones reuse it.
+
 The selected model must support the standard `tools` and `tool_calls` fields.
 A text-only OpenAI-compatible model can chat, but cannot control the editor.
 
