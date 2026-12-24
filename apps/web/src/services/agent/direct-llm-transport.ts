@@ -1,5 +1,5 @@
 import { makeClientFromSend, withRetry, LLMHttpError, parseRetryAfterMs, type LLMClient } from "@openreel/agent/llm";
-import { isOllamaEndpoint, OLLAMA_ORIGINS_HINT } from "../ai-models";
+import { contextTooSmallHint, isOllamaEndpoint, OLLAMA_ORIGINS_HINT } from "../ai-models";
 import type { AIProvider } from "../../stores/ai-connection-store";
 
 interface DirectConnection { provider: AIProvider; baseUrl: string; model: string; apiKey: string; signal?: AbortSignal }
@@ -9,6 +9,13 @@ export function validateAIEndpoint(baseUrl: string): string {
   if (url.username || url.password || url.search || url.hash || (url.protocol !== "https:" && !(local && url.protocol === "http:"))) throw new Error("Use an HTTPS base URL, or HTTP on localhost, without credentials, query parameters or fragments.");
   url.pathname = url.pathname.replace(/\/(?:chat\/completions|messages)\/?$/, "");
   return url.href.replace(/\/+$/, "");
+}
+/** Recognizes the two refusals a user can act on. Only numbers are taken from the reply; its text is never shown. */
+function explainBadRequest(reply: string, ollama: boolean): string | null {
+  if (/does not support tools/i.test(reply)) return "This model cannot use tools, so it cannot edit. Choose a model that supports tool calling.";
+  const sizes = /\((\d+) tokens\) exceeds the available context size \((\d+) tokens\)/i.exec(reply);
+  if (sizes) return contextTooSmallHint(ollama, Number(sizes[1]), Number(sizes[2]));
+  return /context[ _](?:size|length|window)|prompt is too long/i.test(reply) ? contextTooSmallHint(ollama) : null;
 }
 export function makeDirectBYOKClient(options: DirectConnection): LLMClient {
   const baseUrl = validateAIEndpoint(options.baseUrl);
@@ -26,11 +33,13 @@ export function makeDirectBYOKClient(options: DirectConnection): LLMClient {
       throw new Error("The model endpoint could not be reached. Check its URL and browser CORS support. No proxy or security bypass is used.");
     }
     // Never include upstream response bodies: providers can echo credentials.
+    const explained = res.status === 400 ? explainBadRequest((await res.text().catch(() => "")).slice(0, 4000), isOllamaEndpoint(baseUrl)) : null;
+    if (explained) throw new Error(explained);
     if (!res.ok) throw new LLMHttpError(`Model endpoint returned HTTP ${res.status}. Check the key, model ID and provider settings.`, res.status, parseRetryAfterMs(res.headers.get("retry-after")));
     let raw: unknown;
     try { raw = await res.json(); } catch { throw new Error("The endpoint returned invalid JSON. Check the API adapter and endpoint."); }
     if (!raw || typeof raw !== "object" || (provider === "openai" && !("choices" in raw)) || (provider === "anthropic" && !("content" in raw))) throw new Error("The endpoint returned an unsupported response. Choose the correct API adapter and a tool-capable model.");
     return raw;
   }, { signal: options.signal, retries: 2 });
-  return makeClientFromSend({ provider, model: options.model.trim(), maxTokens: 4096, send });
+  return makeClientFromSend({ provider, model: options.model.trim(), maxTokens: provider === "anthropic" ? 16_000 : 8192, send });
 }

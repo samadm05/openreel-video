@@ -7365,5 +7365,6 @@
   "Speech model": "Mô hình giọng nói",
   "Accurate": "Chính xác",
   "Downloads about 760 MB the first time. Without a graphics card it needs several minutes for each minute of speech.": "Lần đầu tải khoảng 760 MB. Nếu không có card đồ họa, mỗi phút lời nói cần vài phút.",
-  "Downloads about 100 MB the first time. Mishears more words.": "Lần đầu tải khoảng 100 MB. Nghe nhầm nhiều từ hơn."
+  "Downloads about 100 MB the first time. Mishears more words.": "Lần đầu tải khoảng 100 MB. Nghe nhầm nhiều từ hơn.",
+  "Editing requests are long. Set the context length to 64k in Ollama's settings.": "Yêu cầu chỉnh sửa khá dài. Hãy đặt độ dài ngữ cảnh thành 64k trong cài đặt Ollama."
 }

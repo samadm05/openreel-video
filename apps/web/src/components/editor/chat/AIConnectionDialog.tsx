@@ -281,6 +281,7 @@ function ConnectionForm({ onClose }: { onClose: () => void }) {
             </Button>
           </div>
         </label>
+        {selected === "ollama" && <p className="text-xs text-fg-3">{t("Editing requests are long. Set the context length to 64k in Ollama's settings.")}</p>}
         <div
           role="status"
           className={

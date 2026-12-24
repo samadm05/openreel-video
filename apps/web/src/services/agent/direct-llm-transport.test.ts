@@ -17,6 +17,17 @@ describe("direct BYOK adapters", () => {
     await expect(client.complete({ messages: [], tools: [] })).rejects.toThrow(/HTTP 401/);
     await expect(client.complete({ messages: [], tools: [] })).rejects.not.toThrow(/fixture-secret/);
   });
+  it.each([
+    ["http://localhost:11434/v1", "request (30935 tokens) exceeds the available context size (4096 tokens), try increasing it", /about 30,935 tokens.*room for 4,096.*OLLAMA_CONTEXT_LENGTH/],
+    ["http://localhost:1234/v1", "The number of tokens to keep is greater than the context length", /larger context length/],
+    ["http://localhost:11434/v1", "registry.ollama.ai/library/some-model does not support tools", /cannot use tools/],
+    ["https://example.com/v1", "bad key fixture-secret-echo", /HTTP 400/],
+  ])("says what to change when %s answers 400: %s", async (baseUrl, message, expected) => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: { message } }), { status: 400 })));
+    const error = await makeDirectBYOKClient({ provider: "compatible", baseUrl, model: "fixture", apiKey: "" }).complete({ messages: [], tools: [] }).then(() => null, (e: Error) => e);
+    expect(error?.message).toMatch(expected);
+    expect(error?.message).not.toMatch(/try increasing it|registry|fixture-secret/);
+  });
   it("explains browser network/CORS failure without proxying", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
     const client = makeDirectBYOKClient({ provider: "openai", baseUrl: "https://example.com/v1", model: "fixture", apiKey: "fixture" });

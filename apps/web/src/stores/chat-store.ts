@@ -25,6 +25,8 @@ import {
 import { useSettingsStore } from "./settings-store";
 import { useProjectStore } from "./project-store";
 
+/** Looking at footage, choosing shots and building a cut takes a careful model more than a dozen requests. */
+const MAX_STEPS_PER_TURN = 40;
 /** Every "I stopped early" notice contains this phrase; the chat panel matches it to offer "Keep going". */
 export const CONTINUE_NOTICE_PHRASE = "Ask me to continue";
 export const CONTINUE_NOTICE_PATTERN = new RegExp(CONTINUE_NOTICE_PHRASE, "i");
@@ -290,7 +292,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
                       ? "done"
                       : event.result.error?.code === "REJECTED"
                         ? "rejected"
-                        : event.result.error?.recoverable && event.result.error.retryOf
+                        : event.result.error?.unchanged || event.result.error?.recoverable && event.result.error.retryOf
                           ? "retrying"
                           : "error",
                   }
@@ -342,6 +344,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         execute: executeEditingTool,
         readOnly: editingToolReadOnly,
         atomic: true,
+        limits: { maxSteps: MAX_STEPS_PER_TURN, maxToolCalls: 120 },
         signal: controller.signal,
         dryRun,
         needsConfirm: (call) => editingToolConfirmation(call.name, call.args) !== null,
@@ -377,7 +380,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
           ? `I stopped after reaching this turn's tool-call limit. ${CONTINUE_NOTICE_PHRASE} if more work is needed.`
           : result.stoppedReason === "budget"
             ? `The model stopped at its response or token limit. ${CONTINUE_NOTICE_PHRASE}, or increase the model's output limit.`
-            : undefined;
+            : result.skipped
+              ? `Some steps were turned down and left out: ${result.skipped.map((name) => name.replaceAll("_", " ")).join(", ")}. Check the result, or ask for them again.`
+              : undefined;
     const committedCheckpoint = result.committed && host.committed ? aiUndoCheckpoint(useProjectStore.getState()) : null;
     set((state) => ({
       messages: state.messages.map((message) => {
@@ -396,7 +401,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
           ...(result.committed && host.committed && Number.isFinite(beforeDuration) && Number.isFinite(useProjectStore.getState().project.timeline?.duration)
             ? { editSummary: { beforeDuration, afterDuration: useProjectStore.getState().project.timeline.duration,
                 ...(committedCheckpoint?.actionId && currentProjectId ? { checkpoint: { projectId: currentProjectId, actionId: committedCheckpoint.actionId, undoSize: committedCheckpoint.size } } : {}) } } : {}),
-          toolCalls: message.toolCalls.map((tc) => !result.committed && tc.status === "retrying" ? { ...tc, status: "error" } : tc),
+          toolCalls: message.toolCalls.map((tc) => tc.status === "retrying" ? { ...tc, status: "error" } : tc),
         };
       }),
       // After a discarded proposal the talk goes on, so "make it shorter" still has something to refer to.

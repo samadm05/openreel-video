@@ -7365,5 +7365,6 @@
   "Speech model": "Model řeči",
   "Accurate": "Přesný",
   "Downloads about 760 MB the first time. Without a graphics card it needs several minutes for each minute of speech.": "Poprvé stáhne asi 760 MB. Bez grafické karty potřebuje na každou minutu řeči několik minut.",
-  "Downloads about 100 MB the first time. Mishears more words.": "Poprvé stáhne asi 100 MB. Častěji přeslechne slova."
+  "Downloads about 100 MB the first time. Mishears more words.": "Poprvé stáhne asi 100 MB. Častěji přeslechne slova.",
+  "Editing requests are long. Set the context length to 64k in Ollama's settings.": "Požadavky na úpravy jsou dlouhé. V nastavení Ollamy zvolte délku kontextu 64k."
 }

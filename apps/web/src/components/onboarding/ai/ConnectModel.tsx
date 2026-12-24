@@ -271,6 +271,7 @@ export default function ConnectModel({ onContinue, onLearn, onLater }: ConnectMo
                 </p>
               </>
             )}
+            <p className="text-xs text-fg-3">{t("Editing requests are long. Set the context length to 64k in Ollama's settings.")}</p>
           </div>
         ) : choice.models.length > 0 ? (
           <div className="flex flex-col gap-1.5">

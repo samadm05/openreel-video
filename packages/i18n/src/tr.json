@@ -7365,5 +7365,6 @@
   "Speech model": "Konuşma modeli",
   "Accurate": "Doğru",
   "Downloads about 760 MB the first time. Without a graphics card it needs several minutes for each minute of speech.": "İlk seferde yaklaşık 760 MB indirir. Ekran kartı yoksa her bir dakikalık konuşma için birkaç dakika gerekir.",
-  "Downloads about 100 MB the first time. Mishears more words.": "İlk seferde yaklaşık 100 MB indirir. Daha çok kelimeyi yanlış duyar."
+  "Downloads about 100 MB the first time. Mishears more words.": "İlk seferde yaklaşık 100 MB indirir. Daha çok kelimeyi yanlış duyar.",
+  "Editing requests are long. Set the context length to 64k in Ollama's settings.": "Düzenleme istekleri uzundur. Ollama ayarlarında bağlam uzunluğunu 64k yapın."
 }

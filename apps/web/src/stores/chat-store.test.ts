@@ -472,6 +472,18 @@ describe("chat-store", () => {
     expect(store().messages.at(-1)?.text).toContain("No edits were applied");
   });
 
+  it("says which steps were turned down when the model finished without them", async () => {
+    h.runTurn.mockImplementation(impl(async ({ onEvent }) => {
+      const call = { id: "bad", name: "split_clip", args: {} };
+      onEvent?.({ type: "tool_call", call });
+      onEvent?.({ type: "tool_result", call, result: { ok: false, summary: "Edit rejected", error: { code: "INVALID_EDIT", message: "Clip not found", unchanged: true } } });
+      expect(store().messages.at(-1)?.toolCalls[0].status).toBe("retrying");
+      return { text: "Done.", messages: [], toolCalls: 1, stoppedReason: "end_turn", committed: true, skipped: ["split_clip"] };
+    }));
+    await store().send("split it");
+    expect(store().messages.at(-1)).toMatchObject({ text: "Done.", notice: expect.stringContaining("left out: split clip"), toolCalls: [{ status: "error" }] });
+  });
+
   it("gates destructive calls through pendingConfirm", async () => {
     let decision: string | undefined;
     h.runTurn.mockImplementation(

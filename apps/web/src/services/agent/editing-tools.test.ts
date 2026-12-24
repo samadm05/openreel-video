@@ -36,17 +36,117 @@ describe("browser AI media and effect tools", () => {
   it.each(["openai", "anthropic"] as const)("advertises actual effect keys and ranges to %s", (provider) => {
     type Definition = { name: string; description: string; parameters: EditSchema; input_schema: EditSchema };
     const tools = editingToolDefs(provider).map((definition) => provider === "openai" ? (definition as { function: Definition }).function : definition as Definition);
-    for (const name of ["add_video_effect", "update_video_effect"]) {
-      const tool = tools.find((definition) => definition.name === name)!;
-      const schema = provider === "openai" ? tool.parameters : tool.input_schema;
-      expect(schema.properties!.params.properties!.amount.type).toBe("number");
-      expect(schema.properties!.params.additionalProperties).toBe(false);
-      expect(tool.description).toContain("vignette: amount (0..1)");
-      expect(schema.properties!.params.properties!.type.enum).toEqual(["gaussian", "box", "motion"]);
-      expect(tool.description).toContain("type (gaussian | box | motion)");
+    const [add, update] = ["add_video_effect", "update_video_effect"].map((name) => tools.find((definition) => definition.name === name)!);
+    // Every key of every effect with its range is listed once, and the other tool points to that list.
+    for (const [type, schema] of Object.entries(VIDEO_EDIT_PARAM_SCHEMAS)) for (const key of Object.keys(schema.properties ?? {})) expect(add.description).toMatch(new RegExp(`\\b${type}: [^;]*\\b${key} \\(`));
+    expect(add.description).toContain("vignette: amount (0..1)");
+    expect(add.description).toContain("type (gaussian | box | motion)");
+    expect(update.description).toContain("as listed in add_video_effect");
+    for (const tool of [add, update]) {
+      const { params } = (provider === "openai" ? tool.parameters : tool.input_schema).properties!;
+      expect(params).toMatchObject({ type: "object", description: expect.stringContaining("add_video_effect") });
       expect(tool.description).not.toContain("list_motion_shaders");
     }
     expect(EDITING_SYSTEM).toContain("mediaId is not a clipId");
+  });
+
+  it("shows models no limits that local servers cannot turn into a grammar, and stays small", () => {
+    const shown = JSON.stringify(editingToolDefs("openai"));
+    for (const keyword of ["pattern", "maxLength", "maxItems"]) expect(shown).not.toContain(`"${keyword}":`);
+    expect(shown).toContain('"additionalProperties":false');
+    // Sent with every request: about 17,000 tokens. It was 150,000 characters before the lists were merged.
+    expect(shown.length).toBeLessThan(75_000);
+  });
+
+  it.each([["list_clip", "list_clips"], ["split_clips", "split_clip"], ["make_coffee", null]])("suggests the real tool for %s", async (called, meant) => {
+    const session = new EditingSession(); session.beginTransaction();
+    const { error } = await executeEditingTool(called, {}, session);
+    expect(error?.message).toBe(`There is no tool called ${called}.${meant ? ` Did you mean ${meant}?` : ""}`);
+  });
+
+  it("lists every clip and title with its track, and gives a new sequence's tracks with it", async () => {
+    const session = new EditingSession(); session.beginTransaction();
+    const { clipId, trackId } = await addFixtureClip(session);
+    const made = data(await executeEditingTool("create_text_clip", { clip: { text: "Hello", startTime: 1, duration: 2 } }, session));
+    type Row = { trackId: string; clips: { clipId: string }[] };
+    const rows = data(await executeEditingTool("list_tracks", {}, session)) as unknown as Row[];
+    expect(rows.find((row) => row.trackId === trackId)?.clips).toEqual([expect.objectContaining({ clipId, name: "source.mp4", startTime: 0 })]);
+    expect(rows.flatMap((row) => row.clips)).toContainEqual({ clipId: made.id ?? made.clipId, text: "Hello", startTime: 1, endTime: 3 });
+    const created = data(await executeEditingTool("create_sequence", { name: "Second" }, session));
+    expect((created.tracks as Row[]).length).toBeGreaterThan(0);
+    expect((created.tracks as Row[]).map((row) => row.trackId)).toEqual(session.getProject().timeline.tracks.map((track) => track.id));
+  });
+
+  it("restyles and moves a title in one call, keeps the rest, and says where it is", async () => {
+    const session = new EditingSession(); session.beginTransaction();
+    const made = data(await executeEditingTool("create_text_clip", { clip: { text: "Hello", startTime: 2, duration: 2, style: { color: "#ffff00", fontSize: 40 } } }, session));
+    const clipId = made.id ?? made.clipId;
+    const result = await executeEditingTool("update_text_clip", { clipId, updates: { startTime: 3, style: { color: "#ff0000" } } }, session);
+    expect(result).toMatchObject({ ok: true, summary: "Text overlay updated. It shows from 3 to 5 s." });
+    expect(session.getProject().textClips![0]).toMatchObject({ text: "Hello", startTime: 3, duration: 2, style: { color: "#ff0000", fontSize: 40 } });
+    expect((await executeEditingTool("update_text_clip", { clipId: "nope", updates: { duration: 1 } }, session)).error?.message).toContain(String(clipId));
+  });
+
+  it("says whether a delete left a gap, and closes it when asked", async () => {
+    const session = new EditingSession(); session.beginTransaction();
+    const { clipId, trackId } = await addFixtureClip(session);
+    const split = await executeEditingTool("split_clip", { clipId, time: 2 }, session);
+    expect(split.summary).toMatch(/^Split into 0 to 2 s and 2 to [\d.]+ s\.$/);
+    const [first, second] = data(split).clipIds as unknown as string[];
+    const start = () => session.getProject().timeline.tracks.find((track) => track.id === trackId)!.clips.map((clip) => [clip.id, clip.startTime, clip.inPoint]);
+    const undo = session.checkpoint();
+
+    const left = await executeEditingTool("remove_clip", { clipId: first }, session);
+    expect(left.summary).toContain("That stretch is now empty: the next clip still starts at 2 s.");
+    expect(left.data).toMatchObject({ gapLeft: true, nextClipId: second, nextStartTime: 2 });
+    expect(start()).toEqual([[second, 2, 2]]);
+
+    undo();
+    const closed = await executeEditingTool("remove_clip", { clipId: first, closeGap: true }, session);
+    expect(closed.summary).toContain("The next clip now starts at 0 s.");
+    const { duration } = session.getProject().timeline;
+    expect(closed.summary).toContain(`so the timeline is ${duration} s long.`);
+    expect(duration).toBe(Number(split.summary.match(/([\d.]+) s\.$/)![1]) - 2);
+    expect(start()).toEqual([[second, 0, 2]]);
+    expect((await executeEditingTool("move_clip", { clipId: second, startTime: 1 }, session)).summary).toMatch(/^The clip now runs from 1 to /);
+  });
+
+  it("refuses to close a gap that would cut into another track, and changes nothing", async () => {
+    const session = new EditingSession(); session.beginTransaction();
+    const { clipId } = await addFixtureClip(session);
+    const [first] = data(await executeEditingTool("split_clip", { clipId, time: 2 }, session)).clipIds as unknown as string[];
+    await executeEditingTool("create_text_clip", { clip: { text: "Hello", startTime: 1, duration: 3 } }, session);
+    const before = createPortableEdit(session.getProject());
+    const result = await executeEditingTool("remove_clip", { clipId: first, closeGap: true }, session);
+    expect(result).toMatchObject({ ok: false, error: { unchanged: true, message: expect.stringContaining("has content between") } });
+    expect(createPortableEdit(session.getProject())).toEqual(before);
+  });
+
+  it("keeps the frame size asked for next to footage, and mentions black bars", async () => {
+    const session = new EditingSession(); session.beginTransaction();
+    const made = await executeEditingTool("create_sequence", { name: "Upright", fromMediaId: "source-video", width: 1080, height: 1920 }, session);
+    expect(session.getProject().settings).toMatchObject({ width: 1080, height: 1920 });
+    expect(made.summary).toContain("1080x1920");
+    expect(made.summary).toContain("black bars. Use reframe_clips");
+    const { width, height } = session.getProject().mediaLibrary.items.find((item) => item.id === "source-video")!.metadata;
+    expect((await executeEditingTool("update_project_settings", { width, height }, session)).summary).not.toContain("black bars");
+  });
+
+  it("still enforces the limits models are not shown", async () => {
+    const session = new EditingSession(); session.beginTransaction();
+    const result = await executeEditingTool("rename_track", { trackId: "t", name: "x".repeat(20_000) }, session);
+    expect(result).toMatchObject({ ok: false, error: { unchanged: true } });
+  });
+
+  it("puts the draft back when a tool fails halfway, so the model can try again", async () => {
+    const session = new EditingSession(); session.beginTransaction();
+    const { clipId } = await addFixtureClip(session);
+    const before = createPortableEdit(session.getProject());
+    const effect = { id: "e", type: "grain", params: { amount: 20 }, enabled: true };
+    const preset = { format: "openreel-preset", version: 2, name: "Half", effects: [effect, { ...effect, id: "f", params: { nonsense: 1 } }] };
+    expect(await executeEditingTool("apply_edit_preset", { clipId, preset }, session)).toMatchObject({ ok: false, error: { unchanged: true } });
+    expect(createPortableEdit(session.getProject())).toEqual(before);
+    data(await executeEditingTool("add_video_effect", { clipId, effectType: "grain", params: { amount: 0.2 } }, session));
   });
 
   it("publishes the same per-effect schemas used by validation", async () => {

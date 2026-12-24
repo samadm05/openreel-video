@@ -7365,5 +7365,6 @@
   "Speech model": "Modèle vocal",
   "Accurate": "Précis",
   "Downloads about 760 MB the first time. Without a graphics card it needs several minutes for each minute of speech.": "Télécharge environ 760 Mo la première fois. Sans carte graphique, il lui faut plusieurs minutes par minute de parole.",
-  "Downloads about 100 MB the first time. Mishears more words.": "Télécharge environ 100 Mo la première fois. Comprend mal davantage de mots."
+  "Downloads about 100 MB the first time. Mishears more words.": "Télécharge environ 100 Mo la première fois. Comprend mal davantage de mots.",
+  "Editing requests are long. Set the context length to 64k in Ollama's settings.": "Les demandes de montage sont longues. Réglez la longueur du contexte sur 64k dans les paramètres d'Ollama."
 }

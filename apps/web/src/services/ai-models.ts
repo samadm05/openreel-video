@@ -54,6 +54,14 @@ export function isOllamaEndpoint(baseUrl: string): boolean {
 export const OLLAMA_ORIGINS_HINT =
   "Ollama is running but refused this app's request. Set the OLLAMA_ORIGINS environment variable to * (for example, run: OLLAMA_ORIGINS='*' ollama serve), restart Ollama, then test again.";
 
+/** Local model servers cut the model's memory short by default, far below what an edit request needs. */
+export function contextTooSmallHint(ollama: boolean, needed?: number, available?: number): string {
+  const sizes = needed && available ? ` It needs about ${needed.toLocaleString("en-US")} tokens and the model has room for ${available.toLocaleString("en-US")}.` : "";
+  return `The request does not fit in the model's context.${sizes} ` + (ollama
+    ? "Raise the context length in Ollama's settings to 64k (or run: OLLAMA_CONTEXT_LENGTH=65536 ollama serve), then try again."
+    : "Load the model with a larger context length (64k is comfortable), or start a new chat, then try again.");
+}
+
 export type AIProviderChoiceId =
   | "ollama"
   | "anthropic"

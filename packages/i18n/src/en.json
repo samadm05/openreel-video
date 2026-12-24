@@ -7365,5 +7365,6 @@
   "Speech model": "Speech model",
   "Accurate": "Accurate",
   "Downloads about 760 MB the first time. Without a graphics card it needs several minutes for each minute of speech.": "Downloads about 760 MB the first time. Without a graphics card it needs several minutes for each minute of speech.",
-  "Downloads about 100 MB the first time. Mishears more words.": "Downloads about 100 MB the first time. Mishears more words."
+  "Downloads about 100 MB the first time. Mishears more words.": "Downloads about 100 MB the first time. Mishears more words.",
+  "Editing requests are long. Set the context length to 64k in Ollama's settings.": "Editing requests are long. Set the context length to 64k in Ollama's settings."
 }

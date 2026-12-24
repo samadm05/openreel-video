@@ -7365,5 +7365,6 @@
   "Speech model": "语音模型",
   "Accurate": "精确",
   "Downloads about 760 MB the first time. Without a graphics card it needs several minutes for each minute of speech.": "首次使用约下载 760 MB。没有显卡时，每分钟语音需要几分钟。",
-  "Downloads about 100 MB the first time. Mishears more words.": "首次使用约下载 100 MB。听错的词更多。"
+  "Downloads about 100 MB the first time. Mishears more words.": "首次使用约下载 100 MB。听错的词更多。",
+  "Editing requests are long. Set the context length to 64k in Ollama's settings.": "编辑请求较长。请在 Ollama 设置中将上下文长度设为 64k。"
 }

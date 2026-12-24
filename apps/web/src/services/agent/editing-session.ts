@@ -100,6 +100,16 @@ export class EditingSession implements EditingHost {
     }
     if (this.exportRequested) useUIStore.getState().openModal("export");
   }
+  /** Remembers the draft as it is now. Call the result to put it back, for example after a tool that failed halfway. */
+  checkpoint(): () => void {
+    if (!this.draft) return () => {};
+    const fields = editSnapshot(this.draft), copy = cloneEditSnapshot(fields), { modifiedAt } = this.draft;
+    const { hasChanges, exportRequested, portable } = this;
+    return () => {
+      this.draft = { ...this.draft, ...fields, ...copy, modifiedAt };
+      this.hasChanges = hasChanges; this.exportRequested = exportRequested; this.portable = portable;
+    };
+  }
   async rollbackTransaction(): Promise<void> { this.hasChanges = false; this.exportRequested = false; }
   async runJob() { return { ok: false, error: "This job is unavailable in the local AI workspace" }; }
   requestExport(): void { this.exportRequested = true; }

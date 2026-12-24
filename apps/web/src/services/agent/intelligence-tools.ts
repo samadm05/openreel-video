@@ -98,6 +98,9 @@ const describeCut = (cut: MadeCut) => ({
   notices: cut.notices,
 });
 
+/** Says what is in a cut, and what is not: a model asked for captions otherwise reports captions that never were. */
+const cutSummary = (cut: MadeCut) => `"${cut.sequenceName}": ${round(cut.duration)} s, ${plural(cut.segments.length, "shot")}, ${cut.titles.length ? plural(cut.titles.length, "title") : "no titles"}, ${cut.captionCount ? plural(cut.captionCount, "caption") : "no captions"}`;
+
 const requireTranscripts = async (project: Project, mediaIds?: readonly string[]): Promise<FootageEntry[]> => (await loadFootageEntries(project, mediaIds)).filter((e) => e.transcript?.words.length);
 const NEEDS_TRANSCRIPT = "There is no transcript for this footage yet. Call transcribe_media first.";
 
@@ -349,7 +352,7 @@ export const INTELLIGENCE_TOOLS: Record<string, IntelligenceTool> = {
       const people = await framePeople(project, finish, make().cuts, { signal: session.signal });
       const result = make(people.framing);
       session.replaceDraft(result.project, { rich: true });
-      return ok(`Made ${plural(result.cuts.length, "cut")}`, { cuts: result.cuts.map(describeCut), openSequenceId: result.project.activeSequenceId ?? null, ...describePeople(people), ...(problems.length ? { problems } : {}) });
+      return ok(`Made ${plural(result.cuts.length, "cut")}. ${result.cuts.map(cutSummary).join("; ")}`, { cuts: result.cuts.map(describeCut), openSequenceId: result.project.activeSequenceId ?? null, ...describePeople(people), ...(problems.length ? { problems } : {}) });
     },
   },
   build_sequence: {
@@ -368,7 +371,7 @@ export const INTELLIGENCE_TOOLS: Record<string, IntelligenceTool> = {
       const people = await framePeople(project, finish, make().cuts, { signal: session.signal });
       const result = make(people.framing);
       session.replaceDraft(result.project, { rich: true });
-      return ok(`Built "${result.cuts[0].sequenceName}" (${round(result.cuts[0].duration)} s)`, { ...describeCut(result.cuts[0]), ...describePeople(people) });
+      return ok(`Built ${cutSummary(result.cuts[0])}`, { ...describeCut(result.cuts[0]), ...describePeople(people) });
     },
   },
   find_highlights: {
