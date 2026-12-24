@@ -66,7 +66,7 @@ The three failures were transcript exports that fetch the ffmpeg core from `unpk
 | Check | Result |
 | --- | --- |
 | Typecheck, lint, translations, production build | Pass. Lint reports warnings only |
-| Unit tests | core 7219, web 3718, desktop 822, agent 737, image 82, studio 69, image-core 60, collab 44, fxpkg 39, cloud 27, i18n 26, agent-runner 21, creation 7. All passed; 344 skipped by their own conditions, as before |
+| Unit tests | core 7219, web 3720, desktop 822, agent 737, image 82, studio 69, image-core 60, collab 44, fxpkg 39, cloud 27, i18n 26, agent-runner 21, creation 7. All passed; 344 skipped by their own conditions, as before |
 | End-to-end, existing tests | 73 passed, 1 skipped. Three of them, the transcript exports, need the dev server as noted above |
 | End-to-end, new tests | `agent-review`, `create-first-cut` (2), `caption-animation-parity`, `create-people-framing`, `create-from-speech` (once with each speech model): all passed |
 
@@ -111,11 +111,11 @@ Ollama refused the earlier tool list outright. With the 64k setting it now accep
 
 | Request | First run | After the fixes |
 | --- | --- | --- |
-| 30-second vertical ad with hook, fast cuts, animated captions and call to action | Done in 20 minutes, with almost 3 s of black near the end | Done in 9 to 14 minutes: 1080x1920, exactly 30 s, 11 or 12 shots, captions, call to action at the end |
+| 30-second vertical ad with hook, fast cuts, animated captions and call to action | Done in 20 minutes, with almost 3 s of black near the end | Done in 5 to 14 minutes: 1080x1920, exactly 30 s, 10 to 12 shots, captions, call to action at the end |
 | Call to action two seconds earlier | Done in 9 minutes | Done in 1 to 5 minutes, nothing else changed |
-| Less aggressive cuts | All main clips overlapped each other | Done in about 1 minute. Everything stays in sync; the ad grows to 39 s and the answer says so |
+| Less aggressive cuts | All main clips overlapped each other | Done in about 1 minute. Everything stays in sync; the ad grows to 37 to 39 s and the answer says so |
 
-"After the fixes" is two complete runs. The last one passed every check, including undoing everything. In the one before, the ad opened on the spoken hook without a title. Two more runs were stopped after the first request because they showed something to fix: one opened the export window over the finished ad, the other skipped transcription and made a cut without captions. The tool now refuses the second. For the first, only its instructions changed.
+"After the fixes" is three complete runs. The last two passed every check, including undoing everything. In the first, the ad opened on the spoken hook without a title. Two more runs were stopped after the first request because they showed something to fix: one opened the export window over the finished ad, the other skipped transcription and made a cut without captions. The tool now refuses the second. For the first, only its instructions changed.
 
 These are few runs on test footage. They show that the assistant works with a real model, not how often it succeeds.
 
