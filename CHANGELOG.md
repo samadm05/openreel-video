@@ -35,6 +35,17 @@ Changes made in this fork of [OpenReel Video](https://github.com/Augani/openreel
 
 ### Fixed
 
+- The highlighted word of a caption touched the word after it.
+- Captions kept their pixel size when the picture was smaller or larger than the sequence: too large in the pictures the assistant looks at and at lower preview quality, wrong in exports of another size. Titles had the same fault in the preview.
+- Words after a pause in a noisy recording started seconds too early, because the noise in the pause was taken for speech.
+- Transcription could place every word of a recording under 30 seconds at one moment, because the speech library looked for the words in twice its length. That is corrected. A piece whose word times still do not fit is tried again in two halves, and after that gets phrase times, marked as estimated.
+- A video with playable sound but an undecodable picture, such as the HEVC clips of a phone in some browsers, came in black without a word. A short one is converted now, a long one comes with a warning.
+- A file that was converted on import was thrown away and the project kept the unusable original. The project keeps the copy now.
+- Copies and proxies of 10-bit video were 10-bit H.264, which browsers do not play. They have 8 bits now.
+- Exporting a clip that cannot be decoded gave a finished but black video. Video, GIF and image exports refuse and name the file.
+- A captioned cut was refused when some b-roll had sound that was not transcribed.
+- B-roll with background noise was left out of cuts built from speech.
+- A line said twice in a row without a pause stayed in the cut twice.
 - Ollama refused every request from the assistant, because the tool list contained limits its parser does not accept.
 - The assistant could lengthen or move a clip over the next one on the same track, which hid part of it. Such steps are now refused.
 - The assistant is told when an edit leaves a stretch without a picture. A title over the empty stretch used to hide it from the timeline check.

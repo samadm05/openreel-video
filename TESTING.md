@@ -66,9 +66,10 @@ The three failures were transcript exports that fetch the ffmpeg core from `unpk
 | Check | Result |
 | --- | --- |
 | Typecheck, lint, translations, production build | Pass. Lint reports warnings only |
-| Unit tests | core 7219, web 3720, desktop 822, agent 737, image 82, studio 69, image-core 60, collab 44, fxpkg 39, cloud 27, i18n 26, agent-runner 21, creation 7. All passed; 344 skipped by their own conditions, as before |
+| Unit tests | core 7232, web 3731, desktop 822, agent 737, image 82, studio 69, image-core 60, collab 44, fxpkg 39, cloud 27, i18n 26, agent-runner 21, creation 7. All passed; 344 skipped by their own conditions, as before |
 | End-to-end, existing tests | 73 passed, 1 skipped. Three of them, the transcript exports, need the dev server as noted above |
-| End-to-end, new tests | `agent-review`, `create-first-cut` (2), `caption-animation-parity`, `create-people-framing`, `create-from-speech` (once with each speech model): all passed |
+| End-to-end, new tests | `agent-review`, `create-first-cut` (2), `caption-animation-parity`, `create-people-framing`, `create-from-speech` (once with each speech model), `undecodable-video` (2): all passed |
+| End-to-end, repeated after the real-footage fixes | 20 of 21 passed: captions, first cuts, speech, review, titles, export queue, audio stems and the production build. `audio-stems-export` › Brickwall Limiter fails: the limiter stays under its ceiling but is 1.3 dB quieter than the test allows. An older build gives the same value, and this fork has not touched the audio engine |
 
 The 30-second ad was exported in full: 1080×1920 H.264 with AAC sound. At four moments the preview and the exported file differ by less than 5 out of 255 on average.
 
@@ -119,6 +120,32 @@ Ollama refused the earlier tool list outright. With the 64k setting it now accep
 
 These are few runs on test footage. They show that the assistant works with a real model, not how often it succeeds.
 
+### Real phone footage
+
+Seven clips filmed on a phone at a job site: two people-to-camera takes next to a street and five b-roll clips, 720p60 and 4K60 HDR. The footage is private and not in this repository. A 27-second vertical ad was cut from it through the assistant's own tools, recovered after a reload, and exported: 1080x1920 H.264 with AAC sound. The steps were chosen by hand-written answers in place of a model, so this verifies the tools and the export, not a model's judgement.
+
+It showed what synthetic footage had not:
+
+| Found | Now |
+| --- | --- |
+| Pauses beside a street are as loud as the voice, so they were never trimmed off the next word. Seven words after a pause started 0.5 to 7.9 s early | Six of the seven start within 0.4 s of where an independent tool hears them, the last one 0.5 s early |
+| In one clip all 21 words were put at the last moment of the recording. The speech library (3.8.1) counts in 10 ms steps and crops in 20 ms steps, so it looks for the words of a piece under 30 seconds in twice its length. Cut into six pieces, five of six failed this way | Corrected: none of the six fails. Times that still do not fit are recognised, the piece is tried again in two halves, and then gets phrase times, marked as estimated. A test fails when the library version changes, as a reminder to check again |
+| The highlighted caption word touched the word after it | A visible space stays |
+| Captions were up to four times too large in the pictures the assistant looks at, and off at lower preview quality and in exports of another size. The viewer had the same fault with titles at lower quality | Text keeps its size in the picture |
+| A captioned cut was refused because the b-roll had street noise that nobody had transcribed | Refused only when there are no words at all |
+| B-roll with street noise was never used as a cutaway | Every clip is shown once before any clip twice |
+| A line said twice in a row stayed in twice | The second go is kept |
+| HEVC clips, the usual format of a phone, came in black without a word when the browser played only their sound | Up to 10 seconds of 1080p at 30 fps is converted on import. More comes with a warning that names the ways out |
+| The converted copy was then thrown away, so converting never helped | The project keeps, saves and exports the copy |
+| 10-bit clips were converted to 10-bit H.264, which browsers do not play | Copies and proxies have 8 bits |
+| Such a clip exported as a finished, entirely black video | Video, GIF and image exports refuse and name the file |
+
+The last four were reproduced with synthetic clips and are covered by `undecodable-video.spec.ts`. Converting takes about eight times the length of a 1080p clip here; a 12-second proxy took 52 seconds.
+
+The change to word times was also run on the 684 synthetic words with the small model: the same result as before, 88% (clean) and 87% (noisy) within 0.15 s.
+
+Looking at 115 seconds of this footage took more than ten minutes here without a graphics card. The two 4K HDR clips could not be decoded by this Chromium, so copies in standard range were used.
+
 ## Acceptance scenarios
 
 | | Scenario | Status | Evidence |
@@ -137,9 +164,9 @@ These are few runs on test footage. They show that the assistant works with a re
 
 - **Any hosted AI provider.** No key was available. The Anthropic request format, including its caching marks, was checked against the documentation only.
 - **Reviewing frames with a vision model.** The local models were given text only.
-- **Real recordings.** Speech was synthetic, in one English voice, clean and with added noise. Accents, echo, music and several speakers were not tried.
+- **More real recordings.** One speaker outdoors was tried. Echo, music, several speakers and other languages were not.
 - **The speech model on a real graphics card.** Only the processor path ran here.
-- **Real camera footage, hardware encoders, Safari, Firefox, Apple Silicon and Windows** were not exercised by this fork.
+- **HDR camera footage, hardware encoders, Safari, Firefox, Apple Silicon and Windows** were not exercised by this fork.
 
 ## Known issues
 

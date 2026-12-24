@@ -15,7 +15,7 @@ Ordered work for this fork. Status of single features is in [FEATURES.md](FEATUR
 ## Next, in order
 
 1. **Try a strong hosted model.** The acceptance request from AGENTS.md (30-second ad, then two follow-ups) works with a free local model on test footage. The connections to OpenAI and Anthropic have never been used live. *Needs: an API key and the cost approved by the user.*
-2. **Try real recordings.** Phone and camera footage with accents, echo, music and several speakers. Transcription and cutting were checked on synthetic speech only. *Needs: footage from the user.*
+2. **More real footage.** One job-site shoot was cut into an ad and exposed eleven faults, all fixed (see [TESTING.md](TESTING.md)). Still open from it: looking at footage is slow without a graphics card, the planner can end on a weak line, and the sound of a video cannot be placed on an audio track. *Needs: more footage, ideally with several speakers.*
 3. **Give MCP and the headless runner the footage tools.** Move the tool bodies behind the shared registry in `packages/agent`.
 4. **Reference pacing.** Measure shot lengths, brightness and caption density of a video the user supplies, and offer them as settings.
 5. **Semantic search.** An embedding adapter behind the existing search, local first and optional.
@@ -25,6 +25,6 @@ Ordered work for this fork. Status of single features is in [FEATURES.md](FEATUR
 
 ## Risks
 
-- Planner choices are heuristics tuned on synthetic footage. Real footage will show weak spots.
+- Planner choices are heuristics tuned on synthetic footage and one real shoot.
 - The strongest results need speech. Silent footage without descriptions is chosen by picture quality alone.
 - Browser storage holds brand kits and preferences. Clearing site data removes them.
