@@ -66,7 +66,7 @@ The three failures were transcript exports that fetch the ffmpeg core from `unpk
 | Check | Result |
 | --- | --- |
 | Typecheck, lint, translations, production build | Pass. Lint reports warnings only |
-| Unit tests | core 7236, web 3734, desktop 823, agent 737, image 82, studio 69, image-core 60, collab 44, fxpkg 39, cloud 27, i18n 26, agent-runner 21, creation 7. All passed; 344 skipped by their own conditions, as before |
+| Unit tests | core 7243, web 3741, desktop 823, agent 737, image 82, studio 69, image-core 60, collab 44, fxpkg 39, cloud 27, i18n 26, agent-runner 21, creation 7. All passed; 344 skipped by their own conditions, as before |
 | End-to-end, existing tests | 73 passed, 1 skipped. Three of them, the transcript exports, need the dev server as noted above |
 | End-to-end, new tests | `agent-review`, `create-first-cut` (2), `caption-animation-parity`, `create-people-framing`, `create-from-speech` (once with each speech model), `undecodable-video` (2), `spatial-audio-clip`: all passed |
 | End-to-end, after the sound fixes | `enhance-speech`, `reduce-reverb`, `audio-repair` and `audio-channels`: 18 passed |
@@ -161,6 +161,18 @@ Enhance Speech was measured on the same two street recordings (voice above backg
 Full strength suits a voice that is clearly louder than the noise. Here it was not, so the panel suggests about 65% when words sound cut off.
 
 Looking at 115 seconds of this footage took more than ten minutes here without a graphics card. The two 4K HDR clips could not be decoded by this Chromium, so copies in standard range were used.
+
+Create was then run on the seven clips and a piece of music, with the accurate speech model, in Chrome on the same MacBook Air. The goal and a call to action were typed in, nothing else was helped along:
+
+| | Before | Now |
+| --- | --- | --- |
+| Time until the cut was ready, with the 760 MB model download | 730 s | 338 s |
+| Opening line | "give us a call" | Who and where the job is |
+| Other clips shown | None | Four of five |
+| Lines said twice | One | None |
+| Ending | In the middle of a point | The invitation, then a picture under the call to action |
+
+The first column is a production build from before the changes, served on the Mac itself. The second is the public site. Reusing the first pass of the speech model took the last 120 seconds off; with both models it wrote the same words as before (`whisper-encoding.test.ts` checks that the library in use still allows it). The model mishears the names of a business and a place in these recordings. Captions can be corrected by hand.
 
 ## Acceptance scenarios
 
