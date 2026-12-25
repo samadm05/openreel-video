@@ -170,7 +170,7 @@ Create was then run on the seven clips and a piece of music, with the accurate s
 | Opening line | "give us a call" | Who and where the job is |
 | Other clips shown | None | Four of five |
 | Lines said twice | One | None |
-| Ending | In the middle of a point | The invitation, then a picture under the call to action |
+| Ending | A second, misheard invitation | The invitation, then a picture under the call to action |
 
 The first column is a production build from before the changes, served on the Mac itself. The second is the public site. Reusing the first pass of the speech model took the last 120 seconds off; with both models it wrote the same words as before (`whisper-encoding.test.ts` checks that the library in use still allows it). The model mishears the names of a business and a place in these recordings. Captions can be corrected by hand.
 
