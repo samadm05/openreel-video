@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { resolveFfmpegPath } from "../sidecar/ffmpeg-path";
+import { isSpatialAudioCopy } from "../sidecar/probe-streams";
 
 export interface MediaProbe {
   /** Seconds; absent for stills and unreadable durations. */
@@ -59,11 +60,13 @@ export function parseFfmpegProbe(stderr: string): MediaProbe {
   const dur = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(stderr);
   if (dur) probe.duration = Number(dur[1]) * 3600 + Number(dur[2]) * 60 + Number(dur[3]);
   let inVideoStream = false;
+  let ownAudioStreams = 0;
   for (const line of stderr.split(/\r?\n/)) {
     if (/Stream #\d+:\d+/.test(line)) inVideoStream = false;
     if (/Stream #\d+:\d+.*Audio:/.test(line)) {
       probe.hasAudio = true;
       (probe.audioStreams ??= []).push(parseAudioStream(line));
+      if (!isSpatialAudioCopy(line)) ownAudioStreams = probe.audioStreams.length;
     }
     if (inVideoStream) {
       // `displaymatrix: rotation of -90.00 degrees` (`Display Matrix` in newer builds) is counter-clockwise; the older `rotate : 90` tag is clockwise.
@@ -92,6 +95,7 @@ export function parseFfmpegProbe(stderr: string): MediaProbe {
     const fps = /([\d.]+)\s*fps/.exec(line) ?? /([\d.]+)\s*tbr/.exec(line);
     if (fps && Number(fps[1]) > 0) probe.frameRate = Number(fps[1]);
   }
+  if (probe.audioStreams && ownAudioStreams > 0) probe.audioStreams.length = ownAudioStreams;
   if (probe.rotation === 0) delete probe.rotation;
   return probe;
 }

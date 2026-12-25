@@ -1,3 +1,4 @@
+import { isSpatialAudioLogLine, SPATIAL_AUDIO_CODEC, withoutSpatialAudioCopies } from "./spatial-audio-track";
 import type { ExportProgress } from "../export/types";
 
 const FFMPEG_CORE_BASE_URL = "https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm";
@@ -599,7 +600,7 @@ export class FFmpegFallback {
         if (!streamMatch) continue;
 
         const index = parseInt(streamMatch[1], 10);
-        const codec = streamMatch[2];
+        const codec = isSpatialAudioLogLine(line) ? SPATIAL_AUDIO_CODEC : streamMatch[2];
 
         const srMatch = line.match(sampleRateRegex);
         const sampleRate = srMatch ? parseInt(srMatch[1], 10) : 0;
@@ -619,7 +620,8 @@ export class FFmpegFallback {
         streams.push({ index, codec, sampleRate, channels, channelLayout });
       }
 
-      return { audioStreamCount: streams.length, streams };
+      const own = withoutSpatialAudioCopies(streams, (stream) => stream.codec);
+      return { audioStreamCount: own.length, streams: own };
     } finally {
       this.ffmpeg!.off("log", logHandler);
       await this.cleanupFiles([inputFilename]);

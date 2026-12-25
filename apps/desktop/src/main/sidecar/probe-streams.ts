@@ -23,8 +23,15 @@ function parseChannelCount(layout: string): number {
   return 2;
 }
 
+/**
+ * An iPhone's Spatial Audio copy of the stereo track (`Audio: none (apac / 0x63617061)`), which FFmpeg cannot decode. It is left out when it
+ * comes after the tracks it copies, so the other tracks keep their place. Same rule as `spatial-audio-track.ts` in the core package.
+ */
+export const isSpatialAudioCopy = (line: string): boolean => /Audio:.*\(apac \//.test(line);
+
 export function parseAudioStreams(stderr: string): AudioStreamInfo[] {
   const streams: AudioStreamInfo[] = [];
+  let own = 0;
   for (const line of stderr.split(/\r?\n/)) {
     if (!/Audio:/.test(line)) continue;
     const indexMatch = /Stream #\d+:(\d+)/.exec(line);
@@ -42,8 +49,9 @@ export function parseAudioStreams(stderr: string): AudioStreamInfo[] {
     };
     if (language) info.language = language;
     streams.push(info);
+    if (!isSpatialAudioCopy(line)) own = streams.length;
   }
-  return streams;
+  return own > 0 ? streams.slice(0, own) : streams;
 }
 
 export function probeAudioStreams(srcPath: string): Promise<AudioStreamInfo[]> {

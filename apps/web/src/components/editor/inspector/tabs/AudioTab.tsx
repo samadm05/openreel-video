@@ -4,7 +4,7 @@ import { SurroundPanSection } from "../SurroundPanSection";
 import { AudioChannelsSection } from "../AudioChannelsSection";
 import { EnhanceSpeechSection } from "../EnhanceSpeechSection";
 import React, { Suspense } from "react";
-import { getChannelLayout } from "@openreel/core";
+import { getChannelLayout, resolveAudibleAudioTarget } from "@openreel/core";
 import { useProjectStore } from "../../../../stores/project-store";
 import {
   AutoCutSilenceSection,
@@ -47,6 +47,10 @@ export const AudioTab: React.FC<AudioTabProps> = ({
       .find((candidate) => candidate.id === clipId),
   );
 
+  // A video whose sound sits in its own clip hands over to that clip. Tools that process sound work on it, and show its state: on the
+  // silent picture their buttons would seem to do nothing.
+  const soundId = useProjectStore((state) => (clip ? resolveAudibleAudioTarget(clip, state.project.timeline).id : clipId));
+
   const surround = useProjectStore((state) => getChannelLayout(state.project.settings) === "5.1");
 
   return (
@@ -58,20 +62,20 @@ export const AudioTab: React.FC<AudioTabProps> = ({
       )}
       {showAudioEffects && clip && (
         <InspectorSection title={t("Enhance Speech")} sectionId="enhance-speech" defaultOpen>
-          <EnhanceSpeechSection clipId={clipId} />
+          <EnhanceSpeechSection key={soundId} clipId={soundId} />
         </InspectorSection>
       )}
       {showAudioEffects && clip && (
         <InspectorSection title={t("Reduce Reverb")} sectionId="reduce-reverb" defaultOpen>
           <Suspense fallback={<div className="min-h-[56px] text-[11px] text-fg-muted" role="status">{t("Loading Reduce Reverb…")}</div>}>
-            <ReduceReverbSection clipId={clipId} />
+            <ReduceReverbSection key={soundId} clipId={soundId} />
           </Suspense>
         </InspectorSection>
       )}
       {showAudioEffects && clip && (
         <InspectorSection title={t("Audio plugins")} sectionId="native-plugins" defaultOpen={false}>
           <Suspense fallback={<div className="min-h-[56px] text-[11px] text-fg-muted" role="status">{t("Loading audio plugins…")}</div>}>
-            <NativePluginsSection clipId={clipId} />
+            <NativePluginsSection key={soundId} clipId={soundId} />
           </Suspense>
         </InspectorSection>
       )}
@@ -88,13 +92,13 @@ export const AudioTab: React.FC<AudioTabProps> = ({
       )}
       {showAudioEffects && clip && (
         <InspectorSection title={t("Audio repair")} sectionId="audio-repair" defaultOpen>
-          <RepairSection clipId={clipId} />
+          <RepairSection key={soundId} clipId={soundId} />
         </InspectorSection>
       )}
       {showAudioEffects && clip && (
         <InspectorSection title={t("Spectral editing")} sectionId="spectral-editing" defaultOpen={false}>
           <Suspense fallback={<p className="text-[11px] text-fg-muted">{t("Loading spectral editor…")}</p>}>
-            <SpectralEditor clipId={clipId} />
+            <SpectralEditor key={soundId} clipId={soundId} />
           </Suspense>
         </InspectorSection>
       )}

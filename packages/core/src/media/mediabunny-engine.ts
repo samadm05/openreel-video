@@ -10,6 +10,7 @@ import type {
   FrameCacheEntry,
 } from "./types";
 import { extractAudioWav } from "./extract-audio";
+import { withoutSpatialAudioCopies } from "./spatial-audio-track";
 import {
   claimNativeSource,
   isNativeContainerFile,
@@ -629,7 +630,7 @@ export class MediaBunnyEngine {
       }
 
       try {
-        const allAudioTracks = await input.getAudioTracks();
+        const allAudioTracks = withoutSpatialAudioCopies(await input.getAudioTracks(), (track) => track.internalCodecId);
         audioTrackCount = allAudioTracks.length;
         if (allAudioTracks.length > 1) audioStreamChannels = allAudioTracks.map((track) => track.numberOfChannels);
       } catch {

@@ -122,6 +122,9 @@ export const EnhanceSpeechSection: React.FC<EnhanceSpeechSectionProps> = ({ clip
               pending.current = setTimeout(() => void guard(() => setEnhanceSpeechMix(clipId, value)), 250);
             }}
           />
+          <p className="text-[10px] leading-relaxed text-fg-3" data-testid="enhance-speech-mix-note">
+            {t("Words sound cut off on a noisy clip? Lower Mix to around 65%.")}
+          </p>
           <PropertySlider
             label={t("Speech / Background")}
             ariaLabel={t("Speech and background balance")}

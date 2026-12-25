@@ -66,9 +66,10 @@ The three failures were transcript exports that fetch the ffmpeg core from `unpk
 | Check | Result |
 | --- | --- |
 | Typecheck, lint, translations, production build | Pass. Lint reports warnings only |
-| Unit tests | core 7232, web 3731, desktop 822, agent 737, image 82, studio 69, image-core 60, collab 44, fxpkg 39, cloud 27, i18n 26, agent-runner 21, creation 7. All passed; 344 skipped by their own conditions, as before |
+| Unit tests | core 7236, web 3734, desktop 823, agent 737, image 82, studio 69, image-core 60, collab 44, fxpkg 39, cloud 27, i18n 26, agent-runner 21, creation 7. All passed; 344 skipped by their own conditions, as before |
 | End-to-end, existing tests | 73 passed, 1 skipped. Three of them, the transcript exports, need the dev server as noted above |
-| End-to-end, new tests | `agent-review`, `create-first-cut` (2), `caption-animation-parity`, `create-people-framing`, `create-from-speech` (once with each speech model), `undecodable-video` (2): all passed |
+| End-to-end, new tests | `agent-review`, `create-first-cut` (2), `caption-animation-parity`, `create-people-framing`, `create-from-speech` (once with each speech model), `undecodable-video` (2), `spatial-audio-clip`: all passed |
+| End-to-end, after the sound fixes | `enhance-speech`, `reduce-reverb`, `audio-repair` and `audio-channels`: 18 passed |
 | End-to-end, repeated after the real-footage fixes | 20 of 21 passed: captions, first cuts, speech, review, titles, export queue, audio stems and the production build. `audio-stems-export` › Brickwall Limiter fails: the limiter stays under its ceiling but is 1.3 dB quieter than the test allows. An older build gives the same value, and this fork has not touched the audio engine |
 
 The 30-second ad was exported in full: 1080×1920 H.264 with AAC sound. At four moments the preview and the exported file differ by less than 5 out of 255 on average.
@@ -144,6 +145,21 @@ The last four were reproduced with synthetic clips and are covered by `undecodab
 
 The change to word times was also run on the 684 synthetic words with the small model: the same result as before, 88% (clean) and 87% (noisy) within 0.15 s.
 
+The camera originals (4K 60 fps HDR, about 750 MB) were then used on a MacBook Air (M1, 8 GB, Chrome 159, macOS 26.3) with the production build. Seven clips came in without conversion in 2 to 6 seconds each. The 27-second ad with captions, titles, cleaned voice and ducked music exported as 1080x1920 H.264 in 48 seconds, against about 6 minutes without a graphics card. The file was checked by its frames, its loudness (-15 LUFS, -1.5 dB peak) and the voice against the original sound (0.2 ms apart). On a Mac with 8 GB, `vite build` needs `NODE_OPTIONS=--max-old-space-size=6144`.
+
+These originals showed two more faults: the Spatial Audio copy of the sound became four silent clips, and Enhance Speech gave no answer on a video whose sound is a separate clip. `spatial-audio-clip.spec.ts` covers the first with a synthetic clip (six clips before, one after), `AudioTab.sound-clip.test.tsx` the second.
+
+Enhance Speech was measured on the same two street recordings (voice above background in the voice band, and a speech model writing down the words):
+
+| Mix | Voice above background | Words |
+| --- | --- | --- |
+| Off | 5 to 17 dB | Most understood |
+| 65% | 7 to 16 dB | As good as off |
+| 80% | 8 to 16 dB | Some lost |
+| 100% | 27 to 36 dB | Several phrases lost |
+
+Full strength suits a voice that is clearly louder than the noise. Here it was not, so the panel suggests about 65% when words sound cut off.
+
 Looking at 115 seconds of this footage took more than ten minutes here without a graphics card. The two 4K HDR clips could not be decoded by this Chromium, so copies in standard range were used.
 
 ## Acceptance scenarios
@@ -166,7 +182,7 @@ Looking at 115 seconds of this footage took more than ten minutes here without a
 - **Reviewing frames with a vision model.** The local models were given text only.
 - **More real recordings.** One speaker outdoors was tried. Echo, music, several speakers and other languages were not.
 - **The speech model on a real graphics card.** Only the processor path ran here.
-- **HDR camera footage, hardware encoders, Safari, Firefox, Apple Silicon and Windows** were not exercised by this fork.
+- **Safari, Firefox and Windows** were not exercised by this fork. Apple Silicon was tried with one ad in Chrome, not with the desktop app or the test suites.
 
 ## Known issues
 

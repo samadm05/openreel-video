@@ -35,6 +35,9 @@ Changes made in this fork of [OpenReel Video](https://github.com/Augani/openreel
 
 ### Fixed
 
+- An iPhone clip recorded with Spatial Audio came onto the timeline with four silent sound clips beside the real one, because its Apple-only copy of the sound was taken for four more microphones. It is one clip now.
+- Enhance Speech, Reduce Reverb and Audio repair seemed to do nothing on a video whose sound is a separate clip: the panel kept showing the untouched picture clip. The Audio tab now works on, and shows, the clip that carries the sound.
+- Enhance Speech at full strength can swallow words on a very noisy clip. The panel says so and suggests a lower Mix.
 - The highlighted word of a caption touched the word after it.
 - Captions kept their pixel size when the picture was smaller or larger than the sequence: too large in the pictures the assistant looks at and at lower preview quality, wrong in exports of another size. Titles had the same fault in the preview.
 - Words after a pause in a noisy recording started seconds too early, because the noise in the pause was taken for speech.
