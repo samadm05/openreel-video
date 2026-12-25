@@ -66,6 +66,56 @@ describe("talking first cut", () => {
     const [plain] = scoreSpeech("talk", speak(["We clean and we clean and then we clean again."]).transcript);
     expect(plain.ranges[0].start).toBeCloseTo(plain.words[0].start, 5);
   });
+  it("asks the viewer to act once, at the end, however strong that line would be as an opening", () => {
+    const outro = speak(["If you want your shop windows done you should", "Give us a call."], { pause: 0.4 });
+    const order = (lines: string[], targetDuration = 30) => {
+      const said = speak(lines, { pause: 0.8 });
+      return planFirstCut([entry("intro", said.end, { transcript: said.transcript }), entry("outro", outro.end, { transcript: outro.transcript })], brief({ targetDuration }))
+        .segments.filter((s) => s.layer === "main").map((s) => s.reason.split("“")[1]);
+    };
+    const lines = ["Today we are out here cleaning a restaurant.", "Every visit includes the frames and the sills.", "If your home needs window cleaning in this part of town give us a call.", "We will help you out."];
+    const cut = order(lines);
+    expect(cut[0]).toContain("Today we are out here");
+    expect(cut.filter((text) => /give us a call/i.test(text))).toEqual([expect.stringContaining("If your home needs")]);
+    expect(cut.slice(-1)[0]).toMatch(/give us a call|We will help you out/);
+    expect(scoreSpeech("a", speak(["They call us when the glass is dirty.", "So call us today."]).transcript).map((s) => s.invites)).toEqual([false, true]);
+  });
+  it("keeps the fullest take of a line, and one that was begun again only once", () => {
+    const takes = speak([
+      "Today we are out here today", "Today we are out here at the corner shop.", "We are cleaning their windows to get ready to put their decals on.",
+      "We do all of them inside and out.", "Getting ready to put their decals on.", "Getting ready to put their hotels on.",
+    ], { pause: 1.2 });
+    expect(scoreSpeech("a", takes.transcript).filter((s) => !s.retake).map((s) => s.text.split(" ").slice(0, 4).join(" "))).toEqual(["Today we are out", "We are cleaning their", "We do all of"]);
+    expect(scoreSpeech("a", speak(["We clean all of your windows.", "We clean all of your gutters and the downspouts too.", "We clean all of your screens."]).transcript).every((s) => !s.retake)).toBe(true);
+    // Without punctuation nothing tells a broken-off line from the next one in a list.
+    expect(scoreSpeech("a", speak(["we clean the windows", "we clean the frames as well"]).transcript).every((s) => !s.retake)).toBe(true);
+  });
+  it("leaves out what someone says in passing, and shows that clip as a picture after the quiet ones", () => {
+    const chatter = speak(["And then get the other side, watch that ladder over there"]);
+    const plan = planFirstCut([footage[0], entry("ladder", 12, { transcript: chatter.transcript }), entry("quiet", 12)], brief({ targetDuration: 60, approach: "talking" }));
+    expect(plan.segments.filter((s) => s.layer === "main").every((s) => s.mediaId === "talk")).toBe(true);
+    expect(plan.segments.filter((s) => s.layer === "overlay").sort((a, b) => a.start - b.start).slice(0, 2).map((s) => [s.mediaId, s.keepAudio])).toEqual([["quiet", false], ["ladder", false]]);
+    // A script that was recorded one line at a time keeps all its lines.
+    const script = ["Dirty windows make a home look old.", "But we can help with that.", "And we clean the frames too."].map((text, i) => { const said = speak([text]); return entry(`take${i}`, said.end, { transcript: said.transcript }); });
+    expect(new Set(planFirstCut(script, brief({ approach: "talking" })).segments.map((s) => s.mediaId)).size).toBe(3);
+    // When it is all there is, it is used.
+    expect(planFirstCut([entry("ladder", 12, { transcript: chatter.transcript })], brief({ approach: "talking" })).segments[0].mediaId).toBe("ladder");
+  });
+  it("shows every clip when there is room for it, and lays pictures over the places where the speaker's picture jumps", () => {
+    const pictures = ["one", "two", "three"].map((id) => entry(id, 6));
+    const { segments } = planFirstCut([footage[0], ...pictures], brief({ targetDuration: 30, pacing: "fast" }));
+    const broll = segments.filter((s) => s.layer === "overlay").sort((a, b) => a.start - b.start);
+    expect(new Set(broll.map((s) => s.mediaId)).size).toBe(3);
+    broll.slice(1).forEach((s, i) => expect(s.start - broll[i].start - broll[i].duration).toBeGreaterThan(1.2));
+    const jumps = segments.filter((s, i) => i > 0 && s.layer === "main" && segments[i - 1].layer === "main").map((s) => s.start);
+    expect(broll.filter((s) => jumps.some((time) => time > s.start && time < s.start + s.duration)).length).toBeGreaterThanOrEqual(2);
+  });
+  it("treats a sentence with a long pause in it as one line, without the pause", () => {
+    const [line, ...rest] = scoreSpeech("a", speak(["If you need a hand with your windows,", "give us a call."], { pause: 1.4 }).transcript);
+    expect(rest).toEqual([]);
+    expect(line).toMatchObject({ invites: true, text: "If you need a hand with your windows, give us a call." });
+    expect(line.ranges).toHaveLength(2);
+  });
   it("shows the problem before the result, whatever order the clips were added in", () => {
     const pictures = [entry("clean", 12, { mediaName: "after-clean-window.mp4", analysis: analysis(12, { shots: [shot(0, 12, { quality: 0.95 })] }) }), entry("dirty", 12, { mediaName: "before-dirty-window.mp4", analysis: analysis(12, { shots: [shot(0, 12, { quality: 0.5 })] }) })];
     const broll = planFirstCut([footage[0], ...pictures], brief({ pacing: "fast", targetDuration: 30 })).segments.filter((s) => s.layer === "overlay").sort((a, b) => a.start - b.start);

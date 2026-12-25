@@ -29,12 +29,18 @@ Changes made in this fork of [OpenReel Video](https://github.com/Augani/openreel
 - A model on your own computer gets a shorter tool list: 10,000 tokens instead of 24,000 for each request. It reads faster, writes faster and needs less memory. The other tools are still available.
 - After the assistant edits, the viewer shows the result instead of the raw recording that was open.
 - The assistant opens the export window only when you ask to export.
+- A cut built from speech shows every other clip once when there is room, and lays them over the places where the speaker's picture jumps.
 - A cut with a call to action ends on a picture under it when the words stop before the length that was asked for.
 - The assistant's steps are shown with readable names and say where a clip ended up, whether a gap was left and whether black bars show.
 - A turn may take 40 steps instead of 12, and longer answers are allowed.
 
 ### Fixed
 
+- A cut built from speech showed nothing but the speaker when the other clips had sound on them. The speech model wrote "-" or "*cough*" for street noise, and those clips were taken for more speakers. Sounds are no longer kept as words, and a clip without speech is remembered as such.
+- A cut could open with "give us a call", ask for it twice, or keep two takes of one line. It now asks once, at the end, and keeps the fullest take.
+- A remark someone made in passing ("and then get the other side") could end up between the lines of a cut.
+- Create loaded the speech model again for every clip. It is loaded once now.
+- Transcription waited forever when the speech model could not be started. It now says so.
 - An iPhone clip recorded with Spatial Audio came onto the timeline with four silent sound clips beside the real one, because its Apple-only copy of the sound was taken for four more microphones. It is one clip now.
 - Enhance Speech, Reduce Reverb and Audio repair seemed to do nothing on a video whose sound is a separate clip: the panel kept showing the untouched picture clip. The Audio tab now works on, and shows, the clip that carries the sound.
 - Enhance Speech at full strength can swallow words on a very noisy clip. The panel says so and suggests a lower Mix.

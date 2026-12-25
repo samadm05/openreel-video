@@ -6,6 +6,7 @@ import type { TranscriptWord } from "@openreel/core/captions/transcript";
 import type { CaptionAnimationStyle, MediaItem, Project } from "@openreel/core";
 import { getMediaIntelligenceStore, loadFootageEntries } from "../../stores/media-intelligence-store";
 import { getSourceTranscriptStore } from "../../stores/source-transcript-store";
+import { keepSpeechModel } from "../source-transcripts/speech-worker";
 import type { WhisperModelKey } from "../../workers/whisper-models";
 
 export type CutAspect = "9:16" | "4:5" | "1:1" | "16:9" | "project";
@@ -69,11 +70,17 @@ const findMedia = (project: Project, id: string): MediaItem => {
 };
 const stopIfAborted = (signal?: AbortSignal) => { if (signal?.aborted) throw new DOMException("Cancelled.", "AbortError"); };
 
+/** The footage a cut may use. `silent` names the clips in which nobody speaks. */
+export interface PreparedFootage { readonly entries: FootageEntry[]; readonly problems: string[]; readonly silent: string[] }
+
 /**
  * Look at (and optionally transcribe) the footage a cut may use. Results come from the cache when there are any.
  * One unreadable file does not stop the rest: it is left out and named in `problems`.
  */
-export async function prepareFootage(project: Project, mediaIds: readonly string[] | undefined, options: PrepareOptions = {}): Promise<{ entries: FootageEntry[]; problems: string[]; silent: string[] }> {
+export const prepareFootage = (project: Project, mediaIds: readonly string[] | undefined, options: PrepareOptions = {}): Promise<PreparedFootage> =>
+  keepSpeechModel(() => lookAtFootage(project, mediaIds, options));
+
+async function lookAtFootage(project: Project, mediaIds: readonly string[] | undefined, options: PrepareOptions): Promise<PreparedFootage> {
   const items = project.mediaLibrary.items.filter((item) => (item.type === "video" || item.type === "image") && !item.isPlaceholder && (!mediaIds || mediaIds.includes(item.id)));
   if (!items.length) throw new Error("Add at least one video or image to the project first.");
   const problems: string[] = [], usable: string[] = [], silent: string[] = [];
@@ -92,9 +99,11 @@ export async function prepareFootage(project: Project, mediaIds: readonly string
       const transcripts = getSourceTranscriptStore();
       const known = await transcripts.getState().refresh(media);
       if (known.status === "ready") continue;
+      if (known.noSpeech) { silent.push(media.name); continue; }
       const stop = transcripts.subscribe((state) => { const e = state.entries[media.id]; if (e?.status === "transcribing") report(0.4 + 0.58 * (e.progress ?? 0), e.message ?? "listening for speech"); });
       const done = await transcribeCancellable(media, options.signal, options.speechModel).finally(stop);
-      if (done.status === "error" && done.error) problems.push(`${media.name}: ${done.error}`);
+      if (done.noSpeech) silent.push(media.name);
+      else if (done.status === "error" && done.error) problems.push(`${media.name}: ${done.error}`);
     }
   }
   if (!usable.length) throw new Error(problems[0] ?? "None of the footage could be read.");

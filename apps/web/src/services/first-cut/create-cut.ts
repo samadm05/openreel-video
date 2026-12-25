@@ -45,7 +45,7 @@ async function run<T extends MadeCut>(
     // What went wrong with the footage is usually the reason a cut could not be made from it.
     try { return make(current, entries, beats, framing); } catch (error) {
       if (!(error instanceof Error)) throw error;
-      throw new Error([error.message, ...problems, ...(silent.length ? [`No sound to transcribe in ${silent.slice(0, 5).join(", ")}${silent.length > 5 ? ` and ${silent.length - 5} more` : ""}.`] : [])].join(" "));
+      throw new Error([error.message, ...problems, ...(silent.length ? [`No speech in ${silent.slice(0, 5).join(", ")}${silent.length > 5 ? ` and ${silent.length - 5} more` : ""}.`] : [])].join(" "));
     }
   };
   // The first pass only tells which moments are used; the second builds them with the crops found for them.

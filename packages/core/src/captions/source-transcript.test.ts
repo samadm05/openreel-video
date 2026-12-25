@@ -11,6 +11,7 @@ import {
   searchSourceTranscripts,
   selectionToSourceMarks,
   sourceTranscriptOf,
+  speechOnly,
   type SourceTranscriptEntry,
 } from "./source-transcript";
 
@@ -52,6 +53,16 @@ describe("source transcript records", () => {
     expect(parseSourceTranscriptRecord({ version: 99, mediaHash: "h", cues: CUES })).toBeNull();
     expect(parseSourceTranscriptRecord({ version: SOURCE_TRANSCRIPT_VERSION, mediaHash: "", cues: CUES })).toBeNull();
     expect(parseSourceTranscriptRecord({ version: SOURCE_TRANSCRIPT_VERSION, mediaHash: "h", cues: [{ text: 1 }] })).toBeNull();
+  });
+
+  it("remembers that nobody speaks in a file, which is not the same as a damaged record", () => {
+    const silent = createSourceTranscriptRecord({ mediaHash: "h", duration: 4, cues: [], engine: "whisper" });
+    expect(resolveCachedTranscript(JSON.parse(JSON.stringify(silent)), "h", 4)).toEqual({ status: "ready", record: silent });
+  });
+
+  it("tells sounds a speech model writes down from speech", () => {
+    const heard = ["*cough*", "-", "[Music]", "(upbeat music)", "♪ ♪", "...", "- Hello there", "(laughs) That was close.", "24", "窓を拭きます"];
+    expect(speechOnly(heard.map((text, i) => ({ id: `${i}`, text, startTime: i, endTime: i + 1 }))).map((c) => c.text)).toEqual(heard.slice(6));
   });
 
   it("filters out bad cues but keeps the good ones", () => {

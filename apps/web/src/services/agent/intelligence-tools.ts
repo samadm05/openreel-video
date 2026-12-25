@@ -5,6 +5,7 @@ import { captionStyleFor, captionTimeline, DEFAULT_FIRST_CUT_LOOK, planHighlight
 import { cutDuration, planTranscriptCut } from "@openreel/core/captions/transcript-edit";
 import { getMediaIntelligenceStore, loadFootageEntries } from "../../stores/media-intelligence-store";
 import { getSourceTranscriptStore } from "../../stores/source-transcript-store";
+import { keepSpeechModel } from "../source-transcripts/speech-worker";
 import { useEngineStore } from "../../stores/engine-store";
 import { CUT_ASPECTS, DEFAULT_CUT_CAPTIONS, makeCutFromRanges, makeFirstCuts, makeShorts, prepareFootage, transcribeCancellable, type CutAspect, type CutCaptions, type CutFinish, type MadeCut } from "../first-cut/first-cut-service";
 import { framePeople, type PeopleFraming } from "../first-cut/people-framing";
@@ -179,21 +180,21 @@ export const INTELLIGENCE_TOOLS: Record<string, IntelligenceTool> = {
       return (strings(args.mediaIds) ?? []).every((mediaId) => entries[mediaId]?.status === "ready") ? null
         : `Transcribe speech on this device. The first run downloads a speech model (about ${args.model === "fast" ? "100" : "760"} MB). Your media is not uploaded.`;
     },
-    run: async (args, session) => {
+    run: (args, session) => keepSpeechModel(async () => {
       const project = session.getProject();
       const results = [];
       for (const mediaId of strings(args.mediaIds) ?? []) {
         const media = mediaOf(project, mediaId);
         if (media.type === "image") throw new Error(`${media.name} is an image and has no speech`);
         const known = await getSourceTranscriptStore().getState().refresh(media);
-        const entry = known.status === "ready" ? known : await transcribeCancellable(media, session.signal, isWhisperModelKey(args.model) ? args.model : undefined);
+        const entry = known.status === "ready" || (known.noSpeech && !args.model) ? known : await transcribeCancellable(media, session.signal, isWhisperModelKey(args.model) ? args.model : undefined);
         if (entry.status !== "ready" || !entry.transcript) { results.push({ mediaId, ok: false, error: entry.error ?? "The transcription did not finish" }); continue; }
         results.push({ mediaId, ok: true, words: entry.transcript.words.length, sentences: entry.transcript.sentences.slice(0, 200).map((s) => ({ start: round(s.start), end: round(s.end), text: entry.transcript!.words.slice(s.wordStart, s.wordEnd).map((w) => w.text).join(" ") })) });
       }
       const done = results.filter((r) => r.ok).length;
       if (!done) return { ok: false, summary: "Nothing was transcribed", data: { results }, error: { code: "TRANSCRIPTION_FAILED", message: results[0]?.error ?? "Nothing was transcribed" } };
       return ok(`Transcribed ${plural(done, "media item")}`, { results });
-    },
+    }),
   },
   get_media_transcript: {
     schema: obj({ mediaId: id, offset: num(0, 100000), limit: num(1, 400) }, ["mediaId"]), readOnly: true,

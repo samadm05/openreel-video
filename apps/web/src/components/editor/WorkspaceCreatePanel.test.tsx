@@ -95,7 +95,7 @@ describe("Create from footage", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Fast" }));
     expect(screen.getByText(/about 100 MB/)).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: "Find and make shorts" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/needs a transcript first\..*a\.mp4: .*speech model could not be downloaded\..*No sound to transcribe in b\.mp4/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/needs a transcript first\..*a\.mp4: .*speech model could not be downloaded\..*No speech in b\.mp4/);
     expect(transcribeMediaTracked).toHaveBeenLastCalledWith(expect.objectContaining({ id: "a" }), expect.objectContaining({ model: "fast" }));
     expect(clips()).toEqual([]);
   });

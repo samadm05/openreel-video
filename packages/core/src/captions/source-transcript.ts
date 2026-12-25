@@ -28,7 +28,7 @@ export interface SourceTranscriptRecord {
   /** What produced it: "whisper-fast", "import", ... */
   readonly engine: string;
   readonly createdAt: number;
-  /** Cues in source-media seconds. */
+  /** Cues in source-media seconds. Empty when the media was listened to and nobody speaks in it. */
   readonly cues: Subtitle[];
 }
 
@@ -68,7 +68,7 @@ export function parseSourceTranscriptRecord(value: unknown): SourceTranscriptRec
   if (typeof raw.mediaHash !== "string" || !raw.mediaHash) return null;
   if (!Array.isArray(raw.cues)) return null;
   const cues = raw.cues.map(cleanCue).filter((cue): cue is Subtitle => cue !== null);
-  if (!cues.length) return null;
+  if (!cues.length && raw.cues.length) return null;
   return {
     version: SOURCE_TRANSCRIPT_VERSION,
     mediaHash: raw.mediaHash,
@@ -124,6 +124,12 @@ export function resolveCachedTranscript(
     return { status: "relinked", record: null };
   return { status: "ready", record };
 }
+
+const SOUND = /\*[^*]+\*|\[[^\]]*\]|\([^)]*\)/g;
+
+/** Without the cues a speech model writes for sounds that are not speech: "*cough*", "[Music]", "(applause)", "♪" or a lone "-". */
+export const speechOnly = (cues: readonly Subtitle[]): Subtitle[] =>
+  cues.filter((cue) => /[\p{L}\p{N}]/u.test(cue.text.replace(SOUND, "")));
 
 /** The word list of a record. */
 export const sourceTranscriptOf = (record: Pick<SourceTranscriptRecord, "cues">): Transcript =>

@@ -50,6 +50,7 @@ A model on the user's own computer gets a shorter tool list (`services/agent/sho
 - They are cached in IndexedDB by content hash and `MEDIA_ANALYSIS_VERSION`. Renaming or duplicating a file does not repeat the work.
 - Transcripts live in the existing source-transcript store. There is no second transcript format.
 - The speech worker cuts a recording into pieces of at most 28 seconds where it is quiet (`speech-windows.ts`), transcribes each once with word times, and trims every word to the sound in it (`whisper-words.ts`).
+- Work on several clips runs inside `keepSpeechModel` (`speech-worker.ts`), so the model is loaded once and let go of afterwards. A record without cues means that nobody speaks in the file.
 - Search matches words, simple word forms and measured properties such as dark or still. It is not semantic and says so.
 - Picture content is only known if a vision model described it (`describe_footage`) or the user did.
 
@@ -57,7 +58,8 @@ A model on the user's own computer gets a shorter tool list (`services/agent/sho
 
 `planFirstCut` (planning) and `buildFirstCut` (project data) are separate on purpose: a plan can be tested and explained without a project, and every chosen piece carries a reason.
 
-- With speech: score sentences, drop abandoned takes and fillers, open on the strongest line, keep the rest in spoken order, show other shots over the words that mention them, and over long stretches (`cutaways.ts`).
+- With speech: score sentences, keep the fullest take of each, drop fillers and remarks made in passing, open on the strongest line and keep the rest in spoken order. Up to 90 seconds, one invitation to act ("give us a call") closes the cut; it never opens one. The wording rules for takes work in any language, those for invitations and remarks in English only.
+- Other shots go over the words that mention them, over jumps in the speaker's picture and over long stretches (`cutaways.ts`), close enough together to show every clip once.
 - Without speech: score shots, spread the cut across the clips, snap to beats when the music has a clear one.
 - When the words end before the length that was asked for and there is a call to action, an unused shot closes the cut under it.
 - `planSofterCuts` makes a finished cut calmer. It and the assistant's ripple trim use `planRetimeClips` (`editing/retime-track.ts`), which changes clip lengths on one track and keeps captions, titles, cutaways, music and markers on their picture.

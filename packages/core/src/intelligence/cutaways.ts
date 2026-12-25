@@ -22,6 +22,8 @@ export interface CutawaySlots {
   readonly to: number;
   /** Seconds of the speaker between two pictures that nobody mentions. */
   readonly gap: number;
+  /** Where the speaker's picture jumps because something was cut out. A picture is laid over a jump when one is near. */
+  readonly jumps?: readonly number[];
 }
 
 export interface PlacedCutaway { readonly index: number; readonly start: number; readonly duration: number; /** The words it illustrates. */ readonly said: readonly string[] }
@@ -35,16 +37,16 @@ const VAGUE = new Set(footageTerms("broll roll cutaway img dsc mov pic image pho
 
 const byTime = (a: PlacedCutaway, b: PlacedCutaway) => a.start - b.start;
 
-export function placeCutaways(candidates: readonly CutawayCandidate[], words: readonly SpokenWord[], { from, to, gap }: CutawaySlots): PlacedCutaway[] {
+export function placeCutaways(candidates: readonly CutawayCandidate[], words: readonly SpokenWord[], slots: CutawaySlots): PlacedCutaway[] {
   const story = new Set(candidates.map((c) => c.rank)).size > 1;
   /** A story never shows the result before the problem. */
   const inOrder = (placed: readonly PlacedCutaway[], rank: number, start: number) =>
     !story || placed.every((p) => (p.start < start ? candidates[p.index].rank <= rank : candidates[p.index].rank >= rank));
-  const mentioned = placeMentioned(candidates, words, { from, to, gap }, inOrder);
-  const placed = fill(candidates, mentioned, { from, to, gap }, inOrder);
+  const mentioned = placeMentioned(candidates, words, slots, inOrder);
+  const placed = fill(candidates, mentioned, slots, inOrder);
   if (!story || !mentioned.length) return placed;
   // Following the words must not cost the story one of its halves.
-  const plain = fill(candidates, [], { from, to, gap }, inOrder);
+  const plain = fill(candidates, [], slots, inOrder);
   const ranks = (cut: readonly PlacedCutaway[]) => new Set(cut.map((p) => candidates[p.index].rank)).size;
   return ranks(placed) < ranks(plain) ? plain : placed;
 }
@@ -76,9 +78,16 @@ function placeMentioned(candidates: readonly CutawayCandidate[], words: readonly
   return placed.sort(byTime);
 }
 
-function fill(candidates: readonly CutawayCandidate[], mentioned: readonly PlacedCutaway[], { from, to, gap }: CutawaySlots, inOrder: InOrder): PlacedCutaway[] {
+function fill(candidates: readonly CutawayCandidate[], mentioned: readonly PlacedCutaway[], { from, to, gap, jumps = [] }: CutawaySlots, inOrder: InOrder): PlacedCutaway[] {
+  /** Waits a little when that puts the picture over the next jump. */
+  const overJump = (at: number, duration: number): number => {
+    const jump = jumps.find((time) => time >= at + 0.2);
+    const start = jump === undefined ? at : Math.max(at, jump - duration / 2);
+    return start <= at + gap / 2 && start + duration <= to ? start : at;
+  };
   /** The first free place at or after `at`, or null when the cut is over. */
   const free = (at: number, duration: number): number | null => {
+    at = overJump(at, duration);
     for (const p of mentioned) if (at < p.start + p.duration + gap && at + duration + gap / 2 > p.start) at = p.start + p.duration + gap;
     return at + duration > to + 1e-9 ? null : at;
   };

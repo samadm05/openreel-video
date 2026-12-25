@@ -188,14 +188,30 @@ function planMontage(entries: readonly FootageEntry[], brief: FirstCutBrief, goa
   return segments;
 }
 
-function chooseSentences(all: readonly SpeechSegment[], budget: number, opening: SpeechSegment | null): SpeechSegment[] {
-  const chosen = new Set<SpeechSegment>(opening ? [opening] : []);
-  let left = budget - (opening?.spoken ?? 0);
-  const candidates = all.filter((s) => !s.retake && s.spoken >= MIN_PIECE && s !== opening);
+/** Up to this many seconds, a cut asks the viewer to act once, at the end. In a longer one the speaker's own order stands. */
+const ONE_INVITATION = 90;
+/** What is said right after the invitation ("we'll help you out") may stay behind it, up to this many seconds. */
+const AFTER_INVITATION = 5;
+
+/** The line a short cut should end on: the invitation that says the most. */
+function closingLine(lines: readonly SpeechSegment[], seconds: number): SpeechSegment | null {
+  if (seconds > ONE_INVITATION) return null;
+  const weight = (s: SpeechSegment) => s.value + 0.01 * Math.min(10, new Set(footageTerms(s.text)).size);
+  return lines.filter((s) => s.invites && s.spoken <= Math.max(6, seconds * 0.4))
+    .reduce<SpeechSegment | null>((best, s) => (best && weight(best) > weight(s) + 1e-9 ? best : s), null);
+}
+
+function chooseSentences(all: readonly SpeechSegment[], budget: number, fixed: readonly SpeechSegment[]): SpeechSegment[] {
+  const chosen = new Set(fixed);
+  let left = budget - fixed.reduce((sum, s) => sum + s.spoken, 0);
+  const candidates = all.filter((s) => !chosen.has(s));
+  const before = new Map(all.flatMap((s, i) => (all[i - 1]?.mediaId === s.mediaId ? [[s, all[i - 1]] as const] : [])));
   for (;;) {
     let best: SpeechSegment | null = null, bestScore = 0;
     for (const segment of candidates) {
       if (chosen.has(segment) || segment.spoken + HEAD + TAIL > left + 0.35) continue;
+      const lead = segment.continues ? before.get(segment) : undefined;
+      if (lead && !chosen.has(lead)) continue;
       const neighbour = [...chosen].some((c) => c.mediaId === segment.mediaId && Math.abs(c.index - segment.index) === 1);
       // Following the thread of what was already picked reads better than isolated strong lines.
       const score = segment.value + (neighbour ? 0.18 : 0);
@@ -212,13 +228,21 @@ function planTalking(entries: readonly FootageEntry[], brief: FirstCutBrief, goa
   const order = new Map(entries.map((entry, index) => [entry.mediaId, index]));
   const spoken = entries.filter((e) => e.mediaType === "video" && e.transcript?.words.length);
   const all = spoken.flatMap((e) => scoreSpeech(e.mediaId, e.transcript as Transcript, { goal: brief.goal }));
-  const usable = all.filter((s) => !s.retake && s.spoken >= MIN_PIECE);
-  const openers = usable.filter((s) => s.spoken <= Math.max(6, brief.targetDuration * 0.4) && s.hook > 0.2)
+  const whole = all.filter((s) => !s.retake && s.spoken >= MIN_PIECE);
+  // Someone talking in passing: a clip that starts in the middle of a thought and never gets to a whole sentence.
+  const passing = new Set(spoken.map((e) => e.mediaId));
+  for (const s of all) if (!s.continues || s.finished) passing.delete(s.mediaId);
+  const lines = whole.some((s) => !passing.has(s.mediaId)) ? whole.filter((s) => !passing.has(s.mediaId)) : whole;
+  const ending = closingLine(lines, brief.targetDuration);
+  const usable = ending ? lines.filter((s) => !s.invites || s === ending) : lines;
+  const openers = usable.filter((s) => s !== ending && s.spoken <= Math.max(6, brief.targetDuration * 0.4) && s.hook > 0.2)
     .sort((a, b) => b.hook + 0.4 * b.value - (a.hook + 0.4 * a.value) || (order.get(a.mediaId)! - order.get(b.mediaId)!) || a.start - b.start);
   const opening = openers.length ? openers[(brief.variant ?? 0) % openers.length] : null;
-  const chosen = chooseSentences(usable, brief.targetDuration, opening);
+  const chosen = chooseSentences(usable, brief.targetDuration, [opening, ending].filter((s) => s !== null));
   const chronological = (a: SpeechSegment, b: SpeechSegment) => order.get(a.mediaId)! - order.get(b.mediaId)! || a.start - b.start;
-  const sequence = opening ? [opening, ...chosen.filter((s) => s !== opening).sort(chronological)] : chosen.sort(chronological);
+  const after = ending ? chosen.filter((s) => s !== opening && s.mediaId === ending.mediaId && s.index > ending.index) : [];
+  const tail = ending ? [ending, ...(after.reduce((sum, s) => sum + s.spoken, 0) <= AFTER_INVITATION ? after.sort(chronological) : [])] : [];
+  const sequence = [...(opening ? [opening] : []), ...chosen.filter((s) => s !== opening && !tail.includes(s)).sort(chronological), ...tail];
 
   const segments: FirstCutSegment[] = [];
   let cursor = 0;
@@ -272,26 +296,30 @@ function planTalking(entries: readonly FootageEntry[], brief: FirstCutBrief, goa
     notices.push(`The useful speech adds up to ${spokenEnd.toFixed(1)} s, short of the ${brief.targetDuration} s you asked for. Nothing was stretched or repeated to fill it.`);
 
   // Cutaways: pictures of the subject over long talking stretches, with the voice carrying on underneath.
-  const speakers = new Set(spoken.map((e) => e.mediaId));
+  const speakers = new Set([...spoken.map((e) => e.mediaId).filter((id) => !passing.has(id)), ...lines.map((s) => s.mediaId)]);
   const length = SHOT_SECONDS[brief.pacing];
+  const talkative = (window: ShotWindow) => window.talking >= 0.5 || passing.has(window.entry.mediaId);
   // The picture that closes the cut is not shown before it.
   const pool = shotWindows(entries.filter((e) => !speakers.has(e.mediaId)), length, goal, closing)
     .sort((a, b) => b.score - a.score || a.order - b.order || a.start - b.start);
   // One picture from every clip before a second from any of them. Sound nobody has listened to may be a person talking, or just the street: those clips come last in a round.
-  const turn = new Map<string, number>();
+  const turn = new Map<string, number>(closing ? [[closing.entry.mediaId, 1]] : []);
   const cutaways = pool.map((window) => { const round = turn.get(window.entry.mediaId) ?? 0; turn.set(window.entry.mediaId, round + 1); return { window, round }; })
-    .sort((a, b) => a.round - b.round || +(a.window.talking >= 0.5) - +(b.window.talking >= 0.5)).map(({ window }) => window);
-  const gap = CUTAWAY_AFTER[brief.pacing];
+    .sort((a, b) => a.round - b.round || +talkative(a.window) - +talkative(b.window)).map(({ window }) => window);
   const opens = Math.max(2.5, segments.find((s) => s.role !== "hook")?.start ?? 2.5) + 0.8;
   const words = segments.flatMap((segment) => (entries[order.get(segment.mediaId)!].transcript?.words ?? [])
     .filter((w) => w.start >= segment.sourceStart && w.start < segment.sourceEnd)
     .map((w) => ({ text: w.text, start: segment.start + w.start - segment.sourceStart })));
+  // Closer together than usual when that is what it takes to show every clip once.
+  const room = (spokenEnd - 1 - opens) / Math.max(1, turn.size) - length;
+  const gap = Math.min(CUTAWAY_AFTER[brief.pacing], Math.max(length, room));
+  const jumps = segments.filter((s, i) => i > 0 && s.layer === "main" && segments[i - 1].mediaId === s.mediaId).map((s) => s.start);
   const staged = hasStory(cutaways);
   const candidates = cutaways.map((window) => ({
     duration: Math.min(window.end - window.start, length), terms: describeWindow(window.entry, window.start, window.end).terms,
     source: window.entry.mediaId, rank: staged ? STAGE_RANK[window.stage] : 0,
   }));
-  for (const { index, start, duration, said } of placeCutaways(candidates, words, { from: opens, to: spokenEnd - 1, gap })) {
+  for (const { index, start, duration, said } of placeCutaways(candidates, words, { from: opens, to: spokenEnd - 1, gap, jumps })) {
     const window = cutaways[index];
     const image = window.entry.mediaType === "image";
     segments.push({

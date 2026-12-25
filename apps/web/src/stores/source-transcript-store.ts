@@ -3,6 +3,7 @@ import {
   createSourceTranscriptRecord,
   resolveCachedTranscript,
   sourceTranscriptOf,
+  speechOnly,
   type MediaItem,
   type SourceTranscriptRecord,
   type Subtitle,
@@ -36,6 +37,8 @@ export interface SourceTranscriptEntry {
   progress?: number | null;
   message?: string;
   error?: string;
+  /** The clip was listened to and nobody speaks in it, so there is no need to listen again. */
+  noSpeech?: boolean;
   /** Set when the media was relinked to different content and the earlier transcript was dropped. */
   relinked?: boolean;
 }
@@ -60,10 +63,14 @@ export interface SourceTranscriptState {
   remove: (media: MediaItem) => Promise<void>;
 }
 
-const withTranscript = (record: SourceTranscriptRecord): Pick<SourceTranscriptEntry, "record" | "transcript"> => ({
-  record,
-  transcript: sourceTranscriptOf(record),
-});
+const NO_SPEECH = "No speech was found in this clip.";
+
+/** What a saved record says about its media. Records made before sounds were left out of transcripts may hold nothing else. */
+function entryOf(saved: SourceTranscriptRecord): SourceTranscriptEntry {
+  const record = saved.engine === "whisper" ? { ...saved, cues: speechOnly(saved.cues) } : saved;
+  if (!record.cues.length) return { status: "error", mediaHash: record.mediaHash, error: NO_SPEECH, noSpeech: true };
+  return { status: "ready", mediaHash: record.mediaHash, record, transcript: sourceTranscriptOf(record) };
+}
 
 export function createSourceTranscriptStore(deps: SourceTranscriptDeps): StoreApi<SourceTranscriptState> {
   const running = new Map<string, Promise<SourceTranscriptEntry>>();
@@ -85,18 +92,16 @@ export function createSourceTranscriptStore(deps: SourceTranscriptDeps): StoreAp
       set((state) => ({ seenHash: { ...state.seenHash, [media.id]: hash } }));
       if (!relinked) {
         const current = get().entries[media.id];
-        if (current?.mediaHash === hash && (current.status === "ready" || current.status === "transcribing")) return current;
+        if (current?.mediaHash === hash && (current.status === "ready" || current.status === "transcribing" || current.noSpeech)) return current;
       }
       const { raw } = await deps.storage.get(hash);
       const resolved = resolveCachedTranscript(raw, hash, media.metadata.duration);
-      if (resolved.record) return put(media.id, { status: "ready", mediaHash: hash, ...withTranscript(resolved.record) });
+      if (resolved.record) return put(media.id, entryOf(resolved.record));
       return put(media.id, { status: "none", mediaHash: hash, ...(relinked ? { relinked: true } : {}) });
     };
 
     const finish = async (media: MediaItem, cues: readonly Subtitle[], engine: string, hash: string) => {
-      if (!cues.length) {
-        return put(media.id, { status: "error", mediaHash: hash, error: "No speech was found in this clip." });
-      }
+      if (!cues.length && engine !== "whisper") return put(media.id, { status: "error", mediaHash: hash, error: NO_SPEECH });
       const record = createSourceTranscriptRecord({
         mediaHash: hash,
         duration: media.metadata.duration,
@@ -104,7 +109,7 @@ export function createSourceTranscriptStore(deps: SourceTranscriptDeps): StoreAp
         engine,
       });
       await deps.storage.save(record);
-      return put(media.id, { status: "ready", mediaHash: hash, ...withTranscript(record) });
+      return put(media.id, entryOf(record));
     };
 
     return {
@@ -130,7 +135,7 @@ export function createSourceTranscriptStore(deps: SourceTranscriptDeps): StoreAp
             if (!blob) return put(media.id, { status: "offline" });
             const hash = await deps.hash(blob);
             set((state) => ({ seenHash: { ...state.seenHash, [media.id]: hash } }));
-            patch(media.id, { status: "transcribing", mediaHash: hash, progress: 0, message: "Starting…", error: undefined });
+            patch(media.id, { status: "transcribing", mediaHash: hash, progress: 0, message: "Starting…", error: undefined, noSpeech: undefined });
             const cues = await deps.transcribe(media, (progress, message) =>
               patch(media.id, { status: "transcribing", progress, message }),
               model,

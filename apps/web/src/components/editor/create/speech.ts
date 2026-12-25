@@ -16,5 +16,5 @@ export function useKnownFootage(items: readonly MediaItem[]) {
   }, [key]);
   const analyses = useMediaIntelligence((state) => state.entries);
   const transcripts = useSourceTranscripts((state) => state.entries);
-  return { analyses, transcripts, untranscribed: items.filter((item) => item.type !== "image" && transcripts[item.id]?.status !== "ready") };
+  return { analyses, transcripts, untranscribed: items.filter((item) => item.type !== "image" && transcripts[item.id]?.status !== "ready" && !transcripts[item.id]?.noSpeech) };
 }

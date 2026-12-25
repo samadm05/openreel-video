@@ -384,6 +384,7 @@ export {
   createSourceTranscriptRecord,
   resolveCachedTranscript,
   sourceTranscriptOf,
+  speechOnly,
   selectionToSourceMarks,
   parseSourceSearchQuery,
   searchSourceTranscripts,

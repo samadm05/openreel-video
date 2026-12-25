@@ -82,7 +82,8 @@ describe("softer cuts", () => {
 describe("changing one clip's range", () => {
   it("moves what follows and drops only the captions of words that were cut", () => {
     const [, second] = lane(cut, "Main"), third = lane(cut, "Main")[2];
-    const outPoint = second.inPoint + second.duration / 2;
+    // At the end of a word, so that none is left half said.
+    const outPoint = talk.transcript.words.find((word) => word.end >= second.inPoint + second.duration / 2)!.end;
     const after = applyTimelineToolEdits(cut, planRetimeClips(cut, second.trackId, new Map([[second.id, { inPoint: second.inPoint, outPoint }]]), "Trim").edits);
     tidy(after);
     expect(lane(after, "Main")[2].startTime).toBeLessThan(third.startTime - 0.5);

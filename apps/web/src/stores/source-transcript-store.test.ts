@@ -104,6 +104,19 @@ describe("source transcript store", () => {
     expect(ctx.backend.values.size).toBe(0);
   });
 
+  it("remembers that nobody speaks in a clip, also when an earlier version saved the sounds it heard as words", async () => {
+    const quiet = new Blob(["a"]), noisy = new Blob(["bb"]);
+    const ctx = setup({ m1: quiet, m2: noisy }, new Map([[quiet, "H1"], [noisy, "H2"]]));
+    ctx.deps.transcribe = async () => [];
+    const store = createSourceTranscriptStore(ctx.deps);
+    expect(await store.getState().transcribe(media("m1"))).toMatchObject({ status: "error", noSpeech: true, error: "No speech was found in this clip." });
+    await ctx.backend.put("H2", { version: 1, mediaHash: "H2", duration: 10, engine: "whisper", createdAt: 1, cues: [{ id: "a", text: "*cough*", startTime: 0, endTime: 1 }, { id: "b", text: "-", startTime: 2, endTime: 3 }] });
+    const fresh = setup({ m1: quiet, m2: noisy }, new Map([[quiet, "H1"], [noisy, "H2"]]), ctx.backend).store.getState();
+    expect(await fresh.refresh(media("m1"))).toMatchObject({ noSpeech: true });
+    expect(await fresh.refresh(media("m2"))).toMatchObject({ noSpeech: true });
+    expect((await fresh.refresh(media("m2"))).transcript).toBeUndefined();
+  });
+
   it("adopts imported cues and removes them again", async () => {
     const blob = new Blob(["a"]);
     const ctx = setup({ m1: blob }, new Map([[blob, "H1"]]));
