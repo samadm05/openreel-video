@@ -37,6 +37,7 @@ Changes made in this fork of [OpenReel Video](https://github.com/Augani/openreel
 ### Fixed
 
 - A cut built from speech showed nothing but the speaker when the other clips had sound on them. The speech model wrote "-" or "*cough*" for street noise, and those clips were taken for more speakers. Sounds are no longer kept as words, and a clip without speech is remembered as such.
+- The speech model listened to every clip twice: once to find the language and once for the words. It now listens once, which halves the time for a short clip and gives the same words.
 - A cut could open with "give us a call", ask for it twice, or keep two takes of one line. It now asks once, at the end, and keeps the fullest take.
 - A remark someone made in passing ("and then get the other side") could end up between the lines of a cut.
 - Create loaded the speech model again for every clip. It is loaded once now.

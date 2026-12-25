@@ -50,7 +50,7 @@ Upstream capabilities were audited from code, tests and [docs/known-limitations.
 | Area | Status | Notes |
 | --- | --- | --- |
 | Shots, picture quality, motion, sound activity | Verified | On device, cached by content |
-| Transcription with word times | Verified | `create-from-speech`, with both speech models on synthetic English speech. Not tried on real recordings |
+| Transcription with word times | Verified | `create-from-speech`, with both speech models on synthetic English speech. Real phone recordings give usable captions; some names are misheard |
 | Spoken language detected by itself | Implemented | Right for English, French, German and Spanish samples outside the app. Auto Captions still asks for the language |
 | Speaker labels | Implemented | Upstream diarization |
 | What is in the picture | Partial | Needs a vision model or the user to describe it |
@@ -61,7 +61,7 @@ Upstream capabilities were audited from code, tests and [docs/known-limitations.
 
 | Area | Status | Notes |
 | --- | --- | --- |
-| First cut from raw clips | Verified | Hook, cutaways, captions, music, call to action |
+| First cut from raw clips | Verified | Hook, cutaways, captions, music, call to action. Also on seven real phone clips with the public site, on a MacBook Air |
 | Cutaways over the words that mention them | Implemented | `cutaways.test.ts`. Matches file names, notes and descriptions by word, not by meaning |
 | Several ad versions | Verified | Different opening footage and titles, each its own sequence |
 | Before and after ordering | Verified | From file names or descriptions |

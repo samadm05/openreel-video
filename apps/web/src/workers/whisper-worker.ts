@@ -10,6 +10,7 @@ import {
 } from "./whisper-models";
 import { middlePause, soundTrimmer, speechWindows } from "./speech-windows";
 import { ortWasmPathsFor, pickOnnxThreads } from "./whisper-threads";
+import { encodeOnce, type WhisperEncoder } from "./whisper-encoding";
 import { cropAttentionToSound, CROPS_TOO_LATE, phrasesFromWords, phrasesWithoutWords, wordTimesHold, type WhisperChunk, type WhisperPhrase, type WordAligner } from "./whisper-words";
 
 const MODEL_HOST = "https://huggingface.co/";
@@ -43,7 +44,7 @@ interface WhisperOutput {
 interface WhisperPipeline {
   (audio: Float32Array, options: Record<string, unknown>): Promise<WhisperOutput | WhisperOutput[]>;
   processor: (audio: Float32Array) => Promise<{ input_features: Tensor }>;
-  model: ((inputs: Record<string, Tensor>) => Promise<{ logits: Tensor }>) & WordAligner & {
+  model: ((inputs: Record<string, Tensor | undefined>) => Promise<{ logits: Tensor }>) & WordAligner & WhisperEncoder & {
     generation_config?: { lang_to_id?: Record<string, number>; decoder_start_token_id?: number } | null;
   };
 }
@@ -143,15 +144,14 @@ const SPLIT_FROM = 8;
 const LANGUAGE_SAMPLES = 3;
 
 /** The spoken language, as the model hears it. The library itself assumes English when no language is given. */
-async function detectLanguage(transcriber: WhisperPipeline, pieces: readonly Float32Array[]): Promise<string | undefined> {
+async function detectLanguage(transcriber: WhisperPipeline, pieces: readonly Float32Array[], encode: (piece: Float32Array) => Promise<Encoding>): Promise<string | undefined> {
   const { lang_to_id: languages, decoder_start_token_id: startToken } = transcriber.model.generation_config ?? {};
   if (!languages || startToken === undefined) return undefined;
   const entries = Object.entries(languages);
   const step = Math.max(1, Math.floor(pieces.length / LANGUAGE_SAMPLES));
   const totals = entries.map(() => 0);
   for (const piece of pieces.filter((_, i) => i % step === 0).slice(0, LANGUAGE_SAMPLES)) {
-    const { input_features } = await transcriber.processor(piece);
-    const { logits } = await transcriber.model({ input_features, decoder_input_ids: new Tensor("int64", [BigInt(startToken)], [1, 1]) });
+    const { logits } = await transcriber.model({ ...(await encode(piece)), decoder_input_ids: new Tensor("int64", [BigInt(startToken)], [1, 1]) });
     const scores = (logits.data as Float32Array).slice(-logits.dims[logits.dims.length - 1]);
     const heard = entries.map(([, id]) => scores[id]), top = Math.max(...heard);
     const weights = heard.map((score) => Math.exp(score - top)), sum = weights.reduce((a, b) => a + b, 0);
@@ -161,22 +161,37 @@ async function detectLanguage(transcriber: WhisperPipeline, pieces: readonly Flo
   return entries[totals.indexOf(Math.max(...totals))][0].slice(2, -2);
 }
 
+interface Encoding { readonly input_features: Tensor; readonly encoder_outputs: Tensor | undefined }
+
 async function transcribe(transcriber: WhisperPipeline, audio: Float32Array, language: string | undefined, onProgress: (fraction: number) => void): Promise<WhisperPhrase[]> {
   const windows = speechWindows(audio, SAMPLE_RATE);
   if (!windows.length) return [];
-  const spoken = language ?? await detectLanguage(transcriber, windows.map(({ start, end }) => audio.subarray(start, end))).catch((error) => {
+  const encode = async (piece: Float32Array): Promise<Encoding> => {
+    const { input_features } = await transcriber.processor(piece);
+    return { input_features, encoder_outputs: await encodeOnce(transcriber.model, input_features) };
+  };
+  const pieces = windows.map(({ start, end }) => audio.subarray(start, end));
+  /** What was heard while finding the language, until its piece is written down. */
+  const known = new Map<Float32Array, Encoding>();
+  const spoken = language ?? await detectLanguage(transcriber, pieces, async (piece) => {
+    const encoding = await encode(piece);
+    known.set(piece, encoding);
+    return encoding;
+  }).catch((error) => {
     console.warn("[Whisper] The language could not be detected", error);
     return undefined;
   });
-  const run = async (piece: Float32Array, timestamps: "word" | true) => {
-    const output = await transcriber(piece, { language: spoken, task: "transcribe", return_timestamps: timestamps });
+  const run = async (piece: Float32Array, { encoder_outputs }: Encoding, timestamps: "word" | true) => {
+    const output = await transcriber(piece, { language: spoken, task: "transcribe", return_timestamps: timestamps, encoder_outputs });
     return (Array.isArray(output) ? output[0] : output).chunks ?? [];
   };
   const heard = soundTrimmer(audio, SAMPLE_RATE);
-  const listen = async (start: number, end: number, split: boolean): Promise<WhisperPhrase[]> => {
-    const piece = audio.subarray(start, end), offset = start / SAMPLE_RATE, length = piece.length / SAMPLE_RATE;
+  const listen = async (start: number, end: number, split: boolean, piece = audio.subarray(start, end)): Promise<WhisperPhrase[]> => {
+    const encoding = known.get(piece) ?? await encode(piece);
+    known.delete(piece);
+    const offset = start / SAMPLE_RATE, length = piece.length / SAMPLE_RATE;
     try {
-      const words = await run(piece, "word");
+      const words = await run(piece, encoding, "word");
       if (wordTimesHold(words, length)) return phrasesFromWords(words, offset, length, heard);
       // The model lost the thread, often over a line that is said again and again. In shorter pieces it mostly finds it.
       if (split && length >= SPLIT_FROM) {
@@ -186,12 +201,12 @@ async function transcribe(transcriber: WhisperPipeline, audio: Float32Array, lan
       throw new Error("The word times do not fit the recording.");
     } catch (error) {
       console.warn("[Whisper] No word times for this part; using phrase times", error);
-      return phrasesWithoutWords(await run(piece, true), offset, length);
+      return phrasesWithoutWords(await run(piece, encoding, true), offset, length);
     }
   };
   const phrases: WhisperPhrase[] = [];
   for (const [index, { start, end }] of windows.entries()) {
-    phrases.push(...(await listen(start, end, true)));
+    phrases.push(...(await listen(start, end, true, pieces[index])));
     onProgress((index + 1) / windows.length);
   }
   return phrases;

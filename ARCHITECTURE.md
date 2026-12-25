@@ -50,7 +50,7 @@ A model on the user's own computer gets a shorter tool list (`services/agent/sho
 - They are cached in IndexedDB by content hash and `MEDIA_ANALYSIS_VERSION`. Renaming or duplicating a file does not repeat the work.
 - Transcripts live in the existing source-transcript store. There is no second transcript format.
 - The speech worker cuts a recording into pieces of at most 28 seconds where it is quiet (`speech-windows.ts`), transcribes each once with word times, and trims every word to the sound in it (`whisper-words.ts`).
-- Work on several clips runs inside `keepSpeechModel` (`speech-worker.ts`), so the model is loaded once and let go of afterwards. A record without cues means that nobody speaks in the file.
+- Work on several clips runs inside `keepSpeechModel` (`speech-worker.ts`), so the model is loaded once and let go of afterwards. Within a clip, `encodeOnce` (`whisper-encoding.ts`) hands the model's first pass over a piece from finding the language to writing down the words. A record without cues means that nobody speaks in the file.
 - Search matches words, simple word forms and measured properties such as dark or still. It is not semantic and says so.
 - Picture content is only known if a vision model described it (`describe_footage`) or the user did.
 
