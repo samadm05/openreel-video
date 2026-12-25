@@ -147,7 +147,7 @@ The change to word times was also run on the 684 synthetic words with the small 
 
 The camera originals (4K 60 fps HDR, about 750 MB) were then used on a MacBook Air (M1, 8 GB, Chrome 159, macOS 26.3) with the production build. Seven clips came in without conversion in 2 to 6 seconds each. The 27-second ad with captions, titles, cleaned voice and ducked music exported as 1080x1920 H.264 in 48 seconds, against about 6 minutes without a graphics card. The file was checked by its frames, its loudness (-15 LUFS, -1.5 dB peak) and the voice against the original sound (0.2 ms apart). On a Mac with 8 GB, `vite build` needs `NODE_OPTIONS=--max-old-space-size=6144`.
 
-These originals showed two more faults: the Spatial Audio copy of the sound became four silent clips, and Enhance Speech gave no answer on a video whose sound is a separate clip. `spatial-audio-clip.spec.ts` covers the first with a synthetic clip (six clips before, one after), `AudioTab.sound-clip.test.tsx` the second.
+These originals showed two more faults: the Spatial Audio copy of the sound became four silent clips, and Enhance Speech gave no answer on a video whose sound is a separate clip. `spatial-audio-clip.spec.ts` covers the first with a synthetic clip (six clips before, one after), `AudioTab.sound-clip.test.tsx` the second. With the fixes built on the same Mac, an 18-second original came in as one clip and Enhance Speech answered at once and finished in 4 seconds.
 
 Enhance Speech was measured on the same two street recordings (voice above background in the voice band, and a speech model writing down the words):
 
