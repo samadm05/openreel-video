@@ -177,7 +177,7 @@ The first column is a production build from before the changes, served on the Ma
 
 ### Voice-over style against a finished ad
 
-The user supplied an ad that a video editor had cut from the same shoot. Create was run on the clips again, for the same length, and the two were compared. This was done in the browser here, on small copies of the clips because there is no graphics card, with a transcript made earlier; it has not been repeated on the MacBook.
+The user supplied an ad that a video editor had cut from the same shoot. Create was run on the clips again, for the same length, and the two were compared. This was done in the browser here, on small copies of the clips because there is no graphics card, with a transcript made earlier. The run on the MacBook is below the table.
 
 | | Finished ad | Create |
 | --- | --- | --- |
@@ -190,6 +190,13 @@ The user supplied an ad that a video editor had cut from the same shoot. Create 
 | Loudness of the whole | -8.4 LUFS | -16.3 LUFS (-20.5 before) |
 
 The cut was exported before the levels were added: 1080x1920 H.264 with AAC, 37.0 s, with the captions as in the preview. The loudness is measured on the mix that the export uses. What a person still does better: showing the sign when the place is named, without anybody having named the clip, and leaving out a line that says the same as another in different words.
+
+Create was then run on the camera originals, on the public site in Chrome on the MacBook Air, with the accurate speech model and nothing helped along. The first run lost the speaker's greeting, nine seconds next to a street with the voice about 3 dB above the noise. Two faults were behind it:
+
+- The sound reached the speech model without a filter, so everything above 8 kHz folded down onto the voice. A tone at 12 kHz now vanishes (`whisper-audio.test.ts`). On the same recording the filter turned several misheard phrases into the right ones.
+- The filter alone was not enough. The model still skipped the greeting in one piece, but wrote it down correctly when it heard those nine seconds by themselves. Such gaps are now listened to again (`addMissedSpeech`). On two talking clips this brought the greeting back; two other gaps, which held noise or a stray word, added nothing.
+
+The second run, with both fixes, took 311 s to make the cut and 53 s to export it: 36.9 s, 17 shots, 21 captions, H.264 at 1080x1920. It opens with the greeting, goes on for 16 s under other clips, shows 12 s of work with music and ends with the invitation. Measured in the exported file: speech -17.3 LUFS, music part -15.6, ending -15.9, whole -16.5, peak -1.0 dB. Still wrong: the speaker's name, the customer's name and one phrase were misheard and have to be corrected by hand.
 
 ## Acceptance scenarios
 
