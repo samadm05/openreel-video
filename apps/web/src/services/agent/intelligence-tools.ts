@@ -1,14 +1,15 @@
 import { executeTool, getTool, type ToolResult } from "@openreel/agent";
 import type { Action, Clip, MediaItem, Project } from "@openreel/core";
 import { editArray as arr, editBoolean as bool, editEnum as en, editId as id, editNumber as num, editObject as obj, editTime as time, type EditSchema } from "@openreel/core/editing/safe-json";
-import { captionStyleFor, captionTimeline, DEFAULT_FIRST_CUT_LOOK, planHighlights, planSofterCuts, planTimelineSilence, searchFootage, type AudioAnalysis, type CutFraming, type FootageEntry, type MediaAnalysis } from "@openreel/core/intelligence";
+import { captionStyleFor, captionTimeline, DEFAULT_FIRST_CUT_LOOK, planHighlights, planSofterCuts, planTimelineSilence, searchFootage, type AudioAnalysis, type FirstCutApproach, type FootageEntry, type MediaAnalysis } from "@openreel/core/intelligence";
 import { cutDuration, planTranscriptCut } from "@openreel/core/captions/transcript-edit";
 import { getMediaIntelligenceStore, loadFootageEntries } from "../../stores/media-intelligence-store";
 import { getSourceTranscriptStore } from "../../stores/source-transcript-store";
 import { keepSpeechModel } from "../source-transcripts/speech-worker";
 import { useEngineStore } from "../../stores/engine-store";
-import { CUT_ASPECTS, DEFAULT_CUT_CAPTIONS, makeCutFromRanges, makeFirstCuts, makeShorts, prepareFootage, transcribeCancellable, type CutAspect, type CutCaptions, type CutFinish, type MadeCut } from "../first-cut/first-cut-service";
+import { CUT_ASPECTS, makeCutFromRanges, makeFirstCuts, makeShorts, prepareFootage, transcribeCancellable, type CutAspect, type CutCaptions, type CutFindings, type CutFinish, type MadeCut } from "../first-cut/first-cut-service";
 import { framePeople, type PeopleFraming } from "../first-cut/people-framing";
+import { measureLevels } from "../first-cut/sound-levels";
 import { MAX_PREFERENCE_LENGTH, useAssistantMemoryStore } from "../../stores/assistant-memory-store";
 import type { EditingSession } from "./editing-session";
 import { isWhisperModelKey } from "../../workers/whisper-models";
@@ -76,11 +77,12 @@ const describeMedia = (entry: FootageEntry, analysis: MediaAnalysis, maxShots: n
   notes: analysis.notes.slice(0, 20).map((n) => ({ start: round(n.start), end: round(n.end), text: n.text, tags: n.tags })),
 });
 
-const captionsFrom = (value: unknown): CutCaptions | null => {
+/** What was not asked for follows the kind of cut. */
+const captionsFrom = (value: unknown): Partial<CutCaptions> | null => {
   const input = (value ?? {}) as { enabled?: boolean } & Partial<CutCaptions>;
   if (input.enabled === false) return null;
   const { enabled: _enabled, ...rest } = input;
-  return { ...DEFAULT_CUT_CAPTIONS, ...rest };
+  return rest;
 };
 const finishFrom = (args: Record<string, unknown>): CutFinish => ({
   aspect: (args.aspectRatio as CutAspect | undefined) ?? "project", captions: captionsFrom(args.captions),
@@ -359,10 +361,10 @@ export const INTELLIGENCE_TOOLS: Record<string, IntelligenceTool> = {
   },
   create_first_cut: {
     schema: obj({
-      goal: text(1000), targetDuration: num(3, 3600), pacing: en(["calm", "balanced", "fast"]), approach: en(["auto", "talking", "montage"]), hookTexts: arr(text(120), 6), ctaText: text(120),
+      goal: text(1000), targetDuration: num(3, 3600), pacing: en(["calm", "balanced", "fast"]), approach: en(["auto", "voiceover", "talking", "montage"]), hookTexts: arr(text(120), 6), ctaText: text(120),
       mediaIds: arr(id, 200), variants: num(1, 6), ...finishProperties,
     }, ["goal", "targetDuration"]),
-    description: "Make a complete editable first cut from the raw footage with the on-device planner: it picks and orders shots or spoken lines, trims pauses and abandoned takes, adds cutaways, titles, captions (when transcribed) and music, and gives a reason for each choice. variants makes alternatives with different openings (hookTexts are used in turn). When the shape crops the picture, shots are framed around people (followPeople: false centres them). An empty sequence is filled; otherwise each cut gets its own new sequence. For footage with speech, call transcribe_media first. approach: leave it out to build on the speech; montage uses pictures only and drops the words and captions. Titles only appear if you write them: hookTexts is the opening title and ctaText the closing call to action, so fill in both whenever a hook or a call to action is asked for. If you have seen the footage or read the transcript and want to choose the moments yourself, use build_sequence.",
+    description: "Make a complete editable first cut from the raw footage with the on-device planner: it picks and orders shots or spoken lines, trims pauses and abandoned takes, adds cutaways, titles, captions (when transcribed) and music, and gives a reason for each choice. variants makes alternatives with different openings (hookTexts are used in turn). When the shape crops the picture, shots are framed around people (followPeople: false centres them). An empty sequence is filled; otherwise each cut gets its own new sequence. For footage with speech, call transcribe_media first. approach: leave it out to build on the speech. voiceover opens and closes on the speaker, shows the other footage while the voice carries on, and with musicMediaId also shows the work for a while without talking; talking stays on the speaker with cutaways; montage uses pictures only and drops the words and captions. Titles only appear if you write them: hookTexts is the opening title and ctaText the closing call to action, so fill in both whenever a hook or a call to action is asked for. If you have seen the footage or read the transcript and want to choose the moments yourself, use build_sequence.",
     run: async (args, session) => {
       const project = session.getProject();
       const { entries, problems } = await prepareFootage(project, strings(args.mediaIds), { signal: session.signal });
@@ -375,12 +377,12 @@ export const INTELLIGENCE_TOOLS: Record<string, IntelligenceTool> = {
       let beats: readonly number[] | undefined;
       if (finish.musicMediaId) { const { analyzeBeats } = await import("../media-intelligence/beats"); const music = await analyzeBeats(mediaOf(project, finish.musicMediaId)).catch(() => null); if (music && music.confidence >= 0.3) beats = music.beats; }
       session.signal?.throwIfAborted();
-      const make = (framing?: CutFraming) => makeFirstCuts(session.getProject(), entries, {
-        ...finish, name: String(args.name ?? "First cut"), goal: String(args.goal), targetDuration: Number(args.targetDuration), pacing: (args.pacing ?? "balanced") as "calm" | "balanced" | "fast", approach: (args.approach ?? "auto") as "auto" | "talking" | "montage",
+      const make = (found?: CutFindings) => makeFirstCuts(session.getProject(), entries, {
+        ...finish, name: String(args.name ?? "First cut"), goal: String(args.goal), targetDuration: Number(args.targetDuration), pacing: (args.pacing ?? "balanced") as "calm" | "balanced" | "fast", approach: (args.approach ?? "auto") as FirstCutApproach,
         ...(args.hookTexts ? { hookTexts: strings(args.hookTexts) } : {}), ...(args.ctaText ? { ctaText: String(args.ctaText) } : {}), variants: numberOf(args.variants, 1),
-      }, beats, framing);
-      const people = await framePeople(project, finish, make().cuts, { signal: session.signal });
-      const result = make(people.framing);
+      }, beats, found);
+      const draft = make().cuts, people = await framePeople(project, finish, draft, { signal: session.signal });
+      const result = make({ framing: people.framing, levels: await measureLevels(project, finish, draft, { signal: session.signal }) });
       session.replaceDraft(result.project, { rich: true });
       return ok(`Made ${plural(result.cuts.length, "cut")}. ${result.cuts.map(cutSummary).join("; ")}${names && args.approach !== "montage" ? `. ${names} ${missing.length === 1 ? "is not transcribed, so its words are" : "are not transcribed, so any words in them are"} not used` : ""}`, { cuts: result.cuts.map(describeCut), openSequenceId: result.project.activeSequenceId ?? null, ...describePeople(people), ...(problems.length ? { problems } : {}) });
     },
@@ -397,9 +399,9 @@ export const INTELLIGENCE_TOOLS: Record<string, IntelligenceTool> = {
       if (!ranges.length) throw new Error("Give at least one range");
       const entries = await loadFootageEntries(project, [...new Set(ranges.map((r) => r.mediaId))]);
       const finish = finishFrom(args);
-      const make = (framing?: CutFraming) => makeCutFromRanges(session.getProject(), entries, ranges, (args.titles ?? []) as { text: string; at: number; duration: number; kind?: "hook" | "cta" }[], { ...finish, name: String(args.name ?? "Cut") }, framing);
-      const people = await framePeople(project, finish, make().cuts, { signal: session.signal });
-      const result = make(people.framing);
+      const make = (found?: CutFindings) => makeCutFromRanges(session.getProject(), entries, ranges, (args.titles ?? []) as { text: string; at: number; duration: number; kind?: "hook" | "cta" }[], { ...finish, name: String(args.name ?? "Cut") }, found);
+      const draft = make().cuts, people = await framePeople(project, finish, draft, { signal: session.signal });
+      const result = make({ framing: people.framing, levels: await measureLevels(project, finish, draft, { signal: session.signal }) });
       session.replaceDraft(result.project, { rich: true });
       return ok(`Built ${cutSummary(result.cuts[0])}`, { ...describeCut(result.cuts[0]), ...describePeople(people) });
     },
@@ -423,9 +425,9 @@ export const INTELLIGENCE_TOOLS: Record<string, IntelligenceTool> = {
       if (!entries.length) throw new Error(NEEDS_TRANSCRIPT);
       const minDuration = numberOf(args.minDuration, 20);
       const finish = finishFrom({ aspectRatio: "9:16", ...args });
-      const make = (framing?: CutFraming) => makeShorts(session.getProject(), entries, { ...finish, count: numberOf(args.count, 3), minDuration, maxDuration: Math.max(minDuration, numberOf(args.maxDuration, 60)), ...(args.goal ? { goal: String(args.goal) } : {}) }, framing);
-      const people = await framePeople(project, finish, make().shorts, { signal: session.signal });
-      const result = make(people.framing);
+      const make = (found?: CutFindings) => makeShorts(session.getProject(), entries, { ...finish, count: numberOf(args.count, 3), minDuration, maxDuration: Math.max(minDuration, numberOf(args.maxDuration, 60)), ...(args.goal ? { goal: String(args.goal) } : {}) }, found);
+      const draft = make().shorts, people = await framePeople(project, finish, draft, { signal: session.signal });
+      const result = make({ framing: people.framing, levels: await measureLevels(project, finish, draft, { signal: session.signal }) });
       session.replaceDraft(result.project, { rich: true });
       return ok(`Made ${plural(result.shorts.length, "short")}`, { ...describePeople(people), shorts: result.shorts.map((s) => ({ sequenceId: s.sequenceId, sequenceName: s.sequenceName, title: s.title, duration: round(s.duration), source: [round(s.sourceStart), round(s.sourceEnd)], mediaId: s.mediaId, captions: s.captionCount, reasons: s.reasons })) });
     },

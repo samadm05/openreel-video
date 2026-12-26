@@ -93,4 +93,24 @@ describe("drawCaption", () => {
     const words = drawnAt({ ...wrapped, cueSettings: { size: 10 } } as Subtitle, 0.5);
     expect(words.map((w) => w.text)).toEqual(["one", "two", "three"]);
   });
+
+  it("draws key words in the highlight colour in a still caption, on every line and without shading its neighbours", () => {
+    const words = cue().words!.map((w, i) => (i === 1 ? { ...w, emphasis: true } : w));
+    const colours = [["one", "#ffffff"], ["two", "#ff6a00"], ["three", "#ffffff"]];
+    for (const time of [0.5, 2.5, undefined]) expect(drawnAt(cue(undefined, { words }), time).map((w) => [w.text, w.fill])).toEqual(colours);
+    const broken = drawnAt(cue("none", { words, text: "one\ntwo three" }), 1);
+    expect(broken.map((w) => [w.text, w.fill])).toEqual(colours);
+    expect(broken[1].y).toBeGreaterThan(broken[0].y);
+    // With a shadow, all words are filled again on top of all shadows.
+    const shaded = drawnAt(cue("none", { words, style: { ...cue().style!, shadowColor: "#000000", shadowBlur: 8 } }), 1);
+    expect(shaded.map((w) => [w.text, w.blur])).toEqual([["one", 8], ["two", 8], ["three", 8], ["one", 0], ["two", 0], ["three", 0]]);
+    // Text that no longer matches its words is drawn as it was written.
+    expect(drawnAt(cue("none", { words, text: "something else" }), 1).map((w) => w.text)).toEqual(["something else"]);
+  });
+
+  it("keeps the colour of key words while other words are lit", () => {
+    const words = cue().words!.map((w, i) => (i === 2 ? { ...w, emphasis: true } : w));
+    expect(drawnAt(cue("word-highlight", { words }), 0.5).map((w) => w.fill)).toEqual(["#ff6a00", "#ffffff", "#ff6a00"]);
+    expect(drawnAt(cue("typewriter", { words }), 2.5).map((w) => w.fill)).toEqual(["#ffffff", "#ffffff", "#ff6a00"]);
+  });
 });

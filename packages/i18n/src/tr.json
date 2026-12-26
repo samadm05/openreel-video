@@ -7319,7 +7319,6 @@
   "Search your footage": "Çekimlerinizde arayın",
   "Shortest, s": "En kısa, sn",
   "Speech": "Konuşma",
-  "Speech when there is a transcript, otherwise pictures": "Döküm varsa konuşma, yoksa görüntüler",
   "Standard": "Standart",
   "This browser did not save the last change. Free some site storage, or use a smaller logo.": "Tarayıcı son değişikliği kaydetmedi. Site depolama alanında yer açın veya daha küçük bir logo kullanın.",
   "This project": "Bu proje",
@@ -7367,5 +7366,9 @@
   "Accurate": "Doğru",
   "Downloads about 760 MB the first time. Without a graphics card it needs several minutes for each minute of speech.": "İlk seferde yaklaşık 760 MB indirir. Ekran kartı yoksa her bir dakikalık konuşma için birkaç dakika gerekir.",
   "Downloads about 100 MB the first time. Mishears more words.": "İlk seferde yaklaşık 100 MB indirir. Daha çok kelimeyi yanlış duyar.",
-  "Editing requests are long. Set the context length to 64k in Ollama's settings.": "Düzenleme istekleri uzundur. Ollama ayarlarında bağlam uzunluğunu 64k yapın."
+  "Editing requests are long. Set the context length to 64k in Ollama's settings.": "Düzenleme istekleri uzundur. Ollama ayarlarında bağlam uzunluğunu 64k yapın.",
+  "What suits the footage: a voice-over, speech or pictures": "Görüntülere uyan: dış ses, konuşma veya görüntüler",
+  "Voice-over": "Dış ses",
+  "Start and end on the speaker, and show the other clips while the voice carries on": "Konuşanla başlar ve biter, ses devam ederken diğer klipleri gösterir",
+  "From what is said.": "Söylenenlerden."
 }

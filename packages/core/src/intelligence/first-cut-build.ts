@@ -1,6 +1,6 @@
 import type { TranscriptWord } from "../captions/transcript";
 import type { Project, ProjectSettings } from "../types/project";
-import type { CaptionAnimationStyle, Clip, SubtitleStyle, Track, Transform } from "../types/timeline";
+import type { CaptionAnimationStyle, Clip, CueSettings, SubtitleStyle, Track, Transform } from "../types/timeline";
 import type { TextAnimation, TextClip, TextStyle } from "../text/types";
 import { DEFAULT_TEXT_STYLE, DEFAULT_TEXT_TRANSFORM } from "../text/types";
 import { DEFAULT_LIVE_DUCKING } from "../audio/live-ducking";
@@ -8,6 +8,7 @@ import { activateSequence, createSequence, ensureSequences, listSequences, renam
 import { buildCaptions, wordsInClip } from "./caption-build";
 import type { FirstCutPlan, FirstCutTitle } from "./first-cut";
 import { frameClip, framingKey, type CutFraming } from "./framing";
+import { planLevels, type CutLevels } from "./levels";
 
 export interface FirstCutLook {
   /** Colour of the call-to-action button and highlighted caption words. */
@@ -17,6 +18,8 @@ export interface FirstCutLook {
 }
 
 export const DEFAULT_FIRST_CUT_LOOK: FirstCutLook = { accentColor: "#f5c542", textColor: "#ffffff", fontFamily: "Inter" };
+/** The look that goes with phrase captions, unless a brand sets its own. */
+export const PHRASE_LOOK: Partial<FirstCutLook> = { accentColor: "#ffe11a", fontFamily: "Montserrat" };
 
 export interface FirstCutBuildOptions {
   readonly name: string;
@@ -24,13 +27,17 @@ export interface FirstCutBuildOptions {
   readonly look?: Partial<FirstCutLook>;
   /** Source words by media id; needed for captions. */
   readonly words?: ReadonlyMap<string, readonly TranscriptWord[]>;
-  readonly captions?: { readonly animationStyle: CaptionAnimationStyle; readonly maxWords: number; readonly removeFillers: boolean; readonly style?: Partial<SubtitleStyle> } | null;
+  readonly captions?: { readonly animationStyle: CaptionAnimationStyle; readonly maxWords: number; readonly removeFillers: boolean; readonly style?: Partial<SubtitleStyle>;
+    /** Whole phrases with the key words in the accent colour. `terms` are words to bring out besides names and numbers. */
+    readonly phrases?: { readonly terms?: ReadonlySet<string> } } | null;
   readonly music?: { readonly mediaId: string; readonly duration: number; readonly volume?: number } | null;
   /** A brand logo shown in a corner for the whole cut. */
   readonly logo?: { readonly mediaId: string } | null;
   readonly fitMode?: "cover" | "contain";
   /** Where to crop each range, from `planFraming`. Ranges without an entry are centred. */
   readonly framing?: CutFraming;
+  /** How loud the spoken ranges and the music are. With it speech gets one loudness and the music follows it. */
+  readonly levels?: CutLevels;
   /** Test seam. */
   readonly id?: (kind: string) => string;
 }
@@ -80,6 +87,19 @@ export function captionStyleFor(settings: Pick<ProjectSettings, "width" | "heigh
   };
 }
 
+/** Phrases are read at a glance: larger, on a soft shadow, and in vertical video a third up from the bottom. */
+export function phraseStyleFor(settings: Pick<ProjectSettings, "width" | "height">, look: FirstCutLook): { style: SubtitleStyle; cueSettings?: CueSettings } {
+  const short = Math.min(settings.width, settings.height), vertical = settings.height > settings.width * 1.2;
+  const size = (share: number) => Math.round(short * share);
+  return {
+    style: {
+      ...captionStyleFor(settings, look), fontSize: size(vertical ? 0.074 : 0.058), strokeWidth: Math.max(1, size(0.004)), safeMargin: 0.08,
+      shadowColor: "rgba(0, 0, 0, 0.9)", shadowBlur: size(0.016), shadowOffsetX: 0, shadowOffsetY: size(0.004),
+    },
+    ...(vertical ? { cueSettings: { line: 66, snapToLines: false, lineAlign: "center" as const } } : {}),
+  };
+}
+
 const luminance = (hex: string): number => {
   const match = /^#([0-9a-f]{6})$/i.exec(hex);
   if (!match) return 0.5;
@@ -120,7 +140,7 @@ const track = (id: string, type: Track["type"], name: string, role: NonNullable<
  */
 export function buildFirstCut(source: Project, plan: FirstCutPlan, options: FirstCutBuildOptions): FirstCutBuildResult {
   const id = options.id ?? newId;
-  const look = { ...DEFAULT_FIRST_CUT_LOOK, ...options.look };
+  const look = { ...DEFAULT_FIRST_CUT_LOOK, ...(options.captions?.phrases ? PHRASE_LOOK : {}), ...options.look };
   const media = new Map(source.mediaLibrary.items.map((item) => [item.id, item]));
   for (const segment of plan.segments) if (!media.has(segment.mediaId)) throw new Error("A clip in the plan is no longer in the project.");
 
@@ -151,6 +171,8 @@ export function buildFirstCut(source: Project, plan: FirstCutPlan, options: Firs
   const snap = (time: number) => Math.round(time * fps) / fps;
   const fitMode = options.fitMode ?? "cover";
   const ids = { titles: id("track"), logo: id("track"), overlay: id("track"), main: id("track"), music: id("track") };
+  const spoken = plan.segments.filter((s) => s.keepAudio && options.words?.get(s.mediaId)?.some((w) => w.start < s.sourceEnd && w.end > s.sourceStart));
+  const volumes = options.levels ? planLevels(plan.approach, spoken.map((s) => ({ key: framingKey(s), mediaId: s.mediaId, duration: s.duration })), options.music?.mediaId ?? null, options.levels) : null;
   const clipFor = (segment: FirstCutPlan["segments"][number], trackId: string): Clip | null => {
     const startTime = snap(segment.start);
     let duration = snap(segment.start + segment.duration) - startTime;
@@ -164,8 +186,8 @@ export function buildFirstCut(source: Project, plan: FirstCutPlan, options: Firs
     }
     const clip: Clip = {
       id: id("clip"), mediaId: segment.mediaId, trackId, startTime, duration, inPoint, outPoint: inPoint + duration, effects: [], audioEffects: [],
-      transform: transformFor(fitMode), volume: segment.keepAudio ? 1 : 0, keyframes: [],
-      ...(plan.approach === "talking" && segment.keepAudio ? { audioType: "dialogue" as const } : {}),
+      transform: transformFor(fitMode), volume: segment.keepAudio ? volumes?.voice.get(framingKey(segment)) ?? 1 : 0, keyframes: [],
+      ...(plan.approach !== "montage" && segment.keepAudio ? { audioType: "dialogue" as const } : {}),
       metadata: { firstCut: { role: segment.role, reason: segment.reason } },
     };
     return fitMode === "cover" ? frameClip(clip, options.framing?.get(framingKey(segment)), settings) : clip;
@@ -178,7 +200,9 @@ export function buildFirstCut(source: Project, plan: FirstCutPlan, options: Firs
 
   const music: Clip[] = [];
   if (options.music && options.music.duration > 0.1) {
-    const volume = options.music.volume ?? (plan.approach === "talking" ? 0.5 : 0.85);
+    const volume = options.music.volume ?? volumes?.music ?? (plan.approach === "talking" ? 0.5 : 0.85);
+    // In a voice-over the music comes up while nobody speaks, and is no louder than usual under the voice.
+    const ducking = plan.approach === "voiceover" ? { ...DEFAULT_LIVE_DUCKING, amountDb: 17, attackMs: 450, releaseMs: 500, holdMs: 950 } : DEFAULT_LIVE_DUCKING;
     for (let at = 0; at < end - 1 / fps; ) {
       const duration = Math.min(options.music.duration, end - at);
       const last = at + duration >= end - 1e-6;
@@ -186,7 +210,7 @@ export function buildFirstCut(source: Project, plan: FirstCutPlan, options: Firs
         id: id("clip"), mediaId: options.music.mediaId, trackId: ids.music, startTime: at, duration, inPoint: 0, outPoint: duration,
         effects: [], audioEffects: [], transform: transformFor("contain"), volume, keyframes: [], audioType: "music",
         ...(last ? { fade: { fadeIn: 0, fadeOut: Math.min(1.5, duration / 3) } } : {}),
-        ...(plan.approach === "talking" ? { metadata: { liveDucking: DEFAULT_LIVE_DUCKING } } : {}),
+        ...(plan.approach !== "montage" ? { metadata: { liveDucking: ducking } } : {}),
       });
       at += duration;
     }
@@ -199,9 +223,10 @@ export function buildFirstCut(source: Project, plan: FirstCutPlan, options: Firs
 
   const titles = plan.titles.map((title) => titleClip({ ...title, start: snap(title.start), duration: Math.max(1 / fps, snap(Math.min(end, title.start + title.duration)) - snap(title.start)) }, ids.titles, settings, look, id("text")));
   const captionWords = options.captions ? main.filter((clip) => clip.volume > 0).flatMap((clip) => wordsInClip(clip, options.words?.get(clip.mediaId) ?? [])) : [];
+  const phrases = options.captions?.phrases, shape = phrases ? phraseStyleFor(settings, look) : { style: captionStyleFor(settings, look) };
   const subtitles = options.captions && captionWords.length ? buildCaptions(captionWords, {
     idPrefix: id("caption"), maxWords: options.captions.maxWords, animationStyle: options.captions.animationStyle, removeFillers: options.captions.removeFillers,
-    style: { ...captionStyleFor(settings, look), ...options.captions.style },
+    ...shape, style: { ...shape.style, ...options.captions.style }, ...(phrases ? { phrases, maxChars: 46 } : {}),
   }) : [];
 
   // Tracks are listed front to back.

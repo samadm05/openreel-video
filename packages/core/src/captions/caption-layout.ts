@@ -1,5 +1,5 @@
 import type { CueSettings, Subtitle, SubtitleStyle } from "../types/timeline";
-import { renderAnimatedCaption, type WordSegment } from "../text/caption-animation-renderer";
+import { hasKeyWords, renderAnimatedCaption, renderKeyWords, type WordSegment } from "../text/caption-animation-renderer";
 
 /**
  * One layout for burned-in captions, shared by the preview canvas and the
@@ -242,40 +242,45 @@ export function drawCaption(ctx: Ctx2D, subtitle: Subtitle, canvasWidth: number,
   }
   const style: Partial<SubtitleStyle> = subtitle.style ?? {};
   const animated = time !== undefined && !!subtitle.animationStyle && subtitle.animationStyle !== "none" && !!subtitle.words?.length;
-  const frame = animated ? renderAnimatedCaption(subtitle, time) : null;
+  const frame = animated ? renderAnimatedCaption(subtitle, time) : hasKeyWords(subtitle) ? renderKeyWords(subtitle) : null;
   if (frame && (!frame.visible || !frame.segments.length)) return;
   const fontSize = style.fontSize || DEFAULT_CAPTION_FONT_SIZE;
   ctx.save();
   ctx.font = captionFont(fontSize, style.fontFamily);
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  const layout = layoutCaption(subtitle, canvasWidth, canvasHeight, (t) => ctx.measureText(t).width, frame?.segments.map((s) => s.text).join(" "));
+  const layout = layoutCaption(subtitle, canvasWidth, canvasHeight, (t) => ctx.measureText(t).width, animated ? frame?.segments.map((s) => s.text).join(" ") : undefined);
   layout.boxes.forEach((box) => fillCaptionBox(ctx, box, style));
   if (!frame) {
     layout.lines.forEach((line) => drawCaptionText(ctx, line.text, line.x, line.y, style.color || "#ffffff", style));
     ctx.restore();
     return;
   }
-  let next = 0;
   const space = ctx.measureText(" ").width;
-  for (const line of layout.lines) {
-    let x = line.x;
-    const count = line.text.split(" ").length;
-    for (const segment of frame.segments.slice(next, next + count)) {
-      const width = ctx.measureText(segment.text).width;
-      const centerX = x + width / 2;
-      const scale = count > 1 && width > 0 ? Math.min(segment.scale, 1 + (2 * GAP_USED * space) / width) : segment.scale;
-      const centerY = line.y + segment.offsetY;
-      ctx.save();
-      ctx.globalAlpha *= segment.opacity;
-      ctx.translate(centerX, centerY);
-      ctx.scale(scale, scale);
-      ctx.translate(-centerX, -centerY);
-      drawCaptionText(ctx, segment.text, x, centerY, segmentColor(segment, style), style);
-      ctx.restore();
-      x += ctx.measureText(`${segment.text} `).width;
+  const draw = (look: Partial<SubtitleStyle>) => {
+    let next = 0;
+    for (const line of layout.lines) {
+      let x = line.x;
+      const count = line.text.split(" ").length;
+      for (const segment of frame.segments.slice(next, next + count)) {
+        const width = ctx.measureText(segment.text).width;
+        const centerX = x + width / 2;
+        const scale = count > 1 && width > 0 ? Math.min(segment.scale, 1 + (2 * GAP_USED * space) / width) : segment.scale;
+        const centerY = line.y + segment.offsetY;
+        ctx.save();
+        ctx.globalAlpha *= segment.opacity;
+        ctx.translate(centerX, centerY);
+        ctx.scale(scale, scale);
+        ctx.translate(-centerX, -centerY);
+        drawCaptionText(ctx, segment.text, x, centerY, segmentColor(segment, style), look);
+        ctx.restore();
+        x += ctx.measureText(`${segment.text} `).width;
+      }
+      next += count;
     }
-    next += count;
-  }
+  };
+  draw(style);
+  // Words that stand still are filled once more, so that the shadow of one does not darken the next.
+  if (!animated && style.shadowColor) draw({ ...style, shadowColor: undefined, strokeColor: undefined });
   ctx.restore();
 }

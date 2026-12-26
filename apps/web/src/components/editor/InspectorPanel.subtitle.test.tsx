@@ -54,13 +54,14 @@ describe("saved subtitle inspector", () => {
     expect(useProjectStore.getState().canUndo()).toBe(false);
   });
 
-  it("retains timed words and animation while editing text and position, with exact Undo", async () => {
+  it("shows corrected text in the timed words and keeps the animation while editing text and position, with exact Undo", async () => {
     seed(); render(<InspectorPanel />); await ready(); expand("Text Content"); expand("Position");
     fireEvent.change(screen.getByRole("textbox", { name: "Subtitle text" }), { target: { value: "Revised\ncaption" } });
     await waitFor(() => expect(current().text).toBe("Revised\ncaption"));
     fireEvent.click(screen.getByRole("radio", { name: "top" }));
     await waitFor(() => expect(current().style?.position).toBe("top"));
-    expect(current()).toMatchObject({ words: original.words, animationStyle: "karaoke" });
+    // Animated captions are drawn from the words, so these say the new text within the time of the old ones.
+    expect(current()).toMatchObject({ animationStyle: "karaoke", words: [{ text: "Revised", startTime: 1, endTime: 1.5 }, { text: "caption", startTime: 1.5, endTime: 2 }] });
     await act(async () => { await useProjectStore.getState().undo(); await useProjectStore.getState().undo(); });
     expect(current()).toEqual(original);
   });

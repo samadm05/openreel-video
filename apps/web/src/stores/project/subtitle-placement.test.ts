@@ -1,5 +1,5 @@
 import "../../test/install-local-storage-mock";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getVisibleTrackRenderOrder } from "@openreel/core";
 import { useProjectStore } from "../project-store";
 import { createEmptyProject } from "./project-helpers";
@@ -26,5 +26,17 @@ describe("generated caption placement", () => {
     const clips = useProjectStore.getState().getAllTextClips();
     expect(clips.map((clip) => clip.transform.position.y)).toEqual([.15, .5]);
     expect(clips.every((clip) => clip.trackId !== lockedId)).toBe(true);
+  });
+  it("corrects the words of an animated caption along with its text, and undoes both", async () => {
+    const words = [{ text: "Towers", startTime: 0, endTime: 1, emphasis: true }, { text: "today", startTime: 1, endTime: 2 }];
+    const project = createEmptyProject("Caption words");
+    useProjectStore.getState().loadProject({ ...project, timeline: { ...project.timeline, subtitles: [{ id: "cue", text: "Towers today", startTime: 0, endTime: 2, animationStyle: "word-highlight", words }] } });
+    const cue = () => useProjectStore.getState().project.timeline.subtitles.find((c) => c.id === "cue")!;
+    useProjectStore.getState().updateSubtitle("cue", { text: "Flowers today" });
+    await vi.waitFor(() => expect(cue().text).toBe("Flowers today"));
+    expect(cue().words!.map((w) => [w.text, w.startTime, w.emphasis])).toEqual([["Flowers", 0, true], ["today", 1, undefined]]);
+    await vi.waitFor(() => expect(useProjectStore.getState().canUndo()).toBe(true));
+    await useProjectStore.getState().undo();
+    expect(cue()).toMatchObject({ text: "Towers today", words });
   });
 });

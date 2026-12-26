@@ -1,6 +1,6 @@
 import {
-  buildFirstCut, openSequence, planFirstCut, planHighlights, scoreSpeech,
-  type CutFraming, type FirstCutApproach, type FirstCutBuildOptions, type FirstCutLook, type FirstCutPacing, type FirstCutPlan, type FirstCutSegment, type FirstCutTitle, type FootageEntry,
+  buildFirstCut, footageTerms, openSequence, planFirstCut, planHighlights, scoreSpeech, VAGUE,
+  type CutFraming, type CutLevels, type FirstCutApproach, type FirstCutBuildOptions, type FirstCutLook, type FirstCutPacing, type FirstCutPlan, type FirstCutSegment, type FirstCutTitle, type FootageEntry,
 } from "@openreel/core/intelligence";
 import type { TranscriptWord } from "@openreel/core/captions/transcript";
 import type { CaptionAnimationStyle, MediaItem, Project } from "@openreel/core";
@@ -17,13 +17,22 @@ const SIZES: Record<Exclude<CutAspect, "project">, { width: number; height: numb
 export const cutSize = (aspect: CutAspect, project: Project) =>
   aspect === "project" ? { width: project.settings.width, height: project.settings.height } : SIZES[aspect];
 
-export interface CutCaptions { readonly animationStyle: CaptionAnimationStyle; readonly maxWords: number; readonly removeFillers: boolean }
+/** `phrases` shows whole phrases with the key words in the accent colour. */
+export interface CutCaptions { readonly animationStyle: CaptionAnimationStyle; readonly maxWords: number; readonly removeFillers: boolean; readonly phrases?: boolean }
 export const DEFAULT_CUT_CAPTIONS: CutCaptions = { animationStyle: "word-highlight", maxWords: 4, removeFillers: true };
+const PHRASE_CAPTIONS: CutCaptions = { animationStyle: "none", maxWords: 8, removeFillers: true, phrases: true };
+/** What was not chosen follows the cut: a voice-over is read in still phrases, everything else word by word. */
+const captionsFor = (chosen: Partial<CutCaptions>, approach: FirstCutPlan["approach"]): CutCaptions =>
+  ({ ...(approach === "voiceover" && (chosen.animationStyle ?? "none") === "none" ? PHRASE_CAPTIONS : DEFAULT_CUT_CAPTIONS), ...chosen });
+
+/** What was measured in the moments a cut uses: where to crop them, and how loud they are. */
+export interface CutFindings { readonly framing?: CutFraming; readonly levels?: CutLevels }
 
 /** How a cut looks, whoever planned it. */
 export interface CutFinish {
   readonly aspect: CutAspect;
-  readonly captions: CutCaptions | null;
+  /** Null for none. What is left out follows the kind of cut. */
+  readonly captions: Partial<CutCaptions> | null;
   readonly look?: Partial<FirstCutLook>;
   readonly musicMediaId?: string;
   readonly musicVolume?: number;
@@ -125,14 +134,16 @@ export async function transcribeCancellable(media: MediaItem, signal?: AbortSign
 const wordsOf = (entries: readonly FootageEntry[]): Map<string, readonly TranscriptWord[]> =>
   new Map(entries.flatMap((entry) => (entry.transcript ? [[entry.mediaId, entry.transcript.words] as const] : [])));
 
-function finishOptions(project: Project, finish: CutFinish, name: string, words: FirstCutBuildOptions["words"], framing?: CutFraming): FirstCutBuildOptions {
+function finishOptions(project: Project, finish: CutFinish, name: string, words: FirstCutBuildOptions["words"], plan: FirstCutPlan, found: CutFindings = {}, goal = ""): FirstCutBuildOptions {
   const music = finish.musicMediaId ? findMedia(project, finish.musicMediaId) : null;
   if (finish.logoMediaId && findMedia(project, finish.logoMediaId).type !== "image") throw new Error("The logo must be an image.");
+  const { phrases, ...captions } = captionsFor(finish.captions ?? {}, plan.approach);
   return {
-    name, settings: cutSize(finish.aspect, project), words, captions: finish.captions,
+    name, settings: cutSize(finish.aspect, project), words,
+    captions: finish.captions && { ...captions, ...(phrases ? { phrases: { terms: new Set(footageTerms(goal).filter((term) => !VAGUE.has(term))) } } : {}) },
     ...(finish.look ? { look: finish.look } : {}),
     ...(finish.fitMode ? { fitMode: finish.fitMode } : {}),
-    ...(framing ? { framing } : {}),
+    ...found,
     music: music ? { mediaId: music.id, duration: music.metadata.duration, ...(finish.musicVolume !== undefined ? { volume: finish.musicVolume } : {}) } : null,
     logo: finish.logoMediaId ? { mediaId: finish.logoMediaId } : null,
   };
@@ -144,7 +155,7 @@ const made = (built: ReturnType<typeof buildFirstCut>, plan: FirstCutPlan): Made
 });
 
 /** Plan and build one cut, or several with different openings. Pure apart from generated ids, so it can run twice: once to learn which moments are used, and again with the framing found for them. */
-export function makeFirstCuts(project: Project, entries: readonly FootageEntry[], request: FirstCutRequest, beats?: readonly number[], framing?: CutFraming): CutsResult {
+export function makeFirstCuts(project: Project, entries: readonly FootageEntry[], request: FirstCutRequest, beats?: readonly number[], found?: CutFindings): CutsResult {
   const count = Math.min(6, Math.max(1, Math.round(request.variants)));
   const words = wordsOf(entries);
   const music = request.musicMediaId ? findMedia(project, request.musicMediaId) : null;
@@ -158,7 +169,7 @@ export function makeFirstCuts(project: Project, entries: readonly FootageEntry[]
       ...(request.ctaText ? { ctaText: request.ctaText } : {}),
       ...(music ? { music: { mediaId: music.id, duration: music.metadata.duration, ...(beats?.length ? { beats } : {}) } } : {}),
     });
-    const built = buildFirstCut(current, plan, finishOptions(current, request, count > 1 ? `${request.name} ${variant + 1}` : request.name, words, framing));
+    const built = buildFirstCut(current, plan, finishOptions(current, request, count > 1 ? `${request.name} ${variant + 1}` : request.name, words, plan, found, request.goal));
     current = built.project;
     cuts.push(made(built, plan));
   }
@@ -169,7 +180,7 @@ export interface ShortsRequest extends CutFinish { readonly count: number; reado
 export interface MadeShort extends MadeCut { readonly title: string; readonly reasons: readonly string[]; readonly mediaId: string; readonly sourceStart: number; readonly sourceEnd: number }
 
 /** Turn the strongest self-contained passages of long recordings into separate, independently editable sequences. */
-export function makeShorts(project: Project, entries: readonly FootageEntry[], request: ShortsRequest, framing?: CutFraming): { project: Project; shorts: readonly MadeShort[] } {
+export function makeShorts(project: Project, entries: readonly FootageEntry[], request: ShortsRequest, found?: CutFindings): { project: Project; shorts: readonly MadeShort[] } {
   const sources = entries.flatMap((e) => (e.mediaType === "video" && e.transcript?.words.length ? [{ mediaId: e.mediaId, transcript: e.transcript }] : []));
   if (!sources.length) throw new Error("Shorts are picked from what is said, so the footage needs a transcript first.");
   const picks = planHighlights(sources, { count: Math.min(12, Math.max(1, Math.round(request.count))), minDuration: request.minDuration, maxDuration: request.maxDuration, ...(request.goal ? { goal: request.goal } : {}) });
@@ -180,7 +191,7 @@ export function makeShorts(project: Project, entries: readonly FootageEntry[], r
   for (const pick of picks) {
     const ranges = pick.segments.flatMap((segment) => segment.ranges);
     const plan = planFromRanges(project, ranges.map((range) => ({ mediaId: pick.mediaId, start: range.start, end: range.end, reason: pick.title })), [], BREATH);
-    const built = buildFirstCut(current, plan, finishOptions(current, request, pick.title, words, framing));
+    const built = buildFirstCut(current, plan, finishOptions(current, request, pick.title, words, plan, found, request.goal));
     current = built.project;
     shorts.push({ ...made(built, plan), title: pick.title, reasons: pick.reasons, mediaId: pick.mediaId, sourceStart: pick.start, sourceEnd: pick.end });
   }
@@ -231,9 +242,9 @@ export function planFromRanges(project: Project, ranges: readonly CutRange[], ti
 }
 
 /** Build a sequence from explicit ranges. */
-export function makeCutFromRanges(project: Project, entries: readonly FootageEntry[], ranges: readonly CutRange[], titles: readonly CutTitle[], finish: CutFinish & { name: string }, framing?: CutFraming): CutsResult {
+export function makeCutFromRanges(project: Project, entries: readonly FootageEntry[], ranges: readonly CutRange[], titles: readonly CutTitle[], finish: CutFinish & { name: string }, found?: CutFindings): CutsResult {
   const plan = planFromRanges(project, ranges, titles);
-  const built = buildFirstCut(project, plan, finishOptions(project, finish, finish.name, wordsOf(entries), framing));
+  const built = buildFirstCut(project, plan, finishOptions(project, finish, finish.name, wordsOf(entries), plan, found));
   return { project: built.project, cuts: [made(built, plan)] };
 }
 

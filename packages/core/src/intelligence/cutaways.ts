@@ -33,15 +33,17 @@ const LEAD = 0.15;
 /** A word has to single out both a picture and a moment. "Window" in an ad about windows does neither. */
 const DISTINCT = 0.25;
 /** Words that say nothing about what a picture shows, or that people use all the time without pointing at anything. */
-const VAGUE = new Set(footageTerms("broll roll cutaway img dsc mov pic image photo picture footage take final edit copy before after during result good great nice best use make look show see person people man woman thing time work day new very well just all can will not out over then than here right back one two three"));
+export const VAGUE = new Set(footageTerms("broll roll cutaway img dsc mov pic image photo picture footage take final edit copy before after during result good great nice best use make look show see person people man woman thing time work day new very well just all can will not out over then than here right back one two three"));
 
 const byTime = (a: PlacedCutaway, b: PlacedCutaway) => a.start - b.start;
 
+const isStory = (candidates: readonly CutawayCandidate[]) => new Set(candidates.map((c) => c.rank)).size > 1;
+/** A story never shows the result before the problem. */
+const storyKept = (candidates: readonly CutawayCandidate[]): InOrder => (placed, rank, start) =>
+  !isStory(candidates) || placed.every((p) => (p.start < start ? candidates[p.index].rank <= rank : candidates[p.index].rank >= rank));
+
 export function placeCutaways(candidates: readonly CutawayCandidate[], words: readonly SpokenWord[], slots: CutawaySlots): PlacedCutaway[] {
-  const story = new Set(candidates.map((c) => c.rank)).size > 1;
-  /** A story never shows the result before the problem. */
-  const inOrder = (placed: readonly PlacedCutaway[], rank: number, start: number) =>
-    !story || placed.every((p) => (p.start < start ? candidates[p.index].rank <= rank : candidates[p.index].rank >= rank));
+  const story = isStory(candidates), inOrder = storyKept(candidates);
   const mentioned = placeMentioned(candidates, words, slots, inOrder);
   const placed = fill(candidates, mentioned, slots, inOrder);
   if (!story || !mentioned.length) return placed;
@@ -49,6 +51,11 @@ export function placeCutaways(candidates: readonly CutawayCandidate[], words: re
   const plain = fill(candidates, [], slots, inOrder);
   const ranks = (cut: readonly PlacedCutaway[]) => new Set(cut.map((p) => candidates[p.index].rank)).size;
   return ranks(placed) < ranks(plain) ? plain : placed;
+}
+
+/** Only the pictures that somebody mentions, for a cut that shows pictures all the way through. They may touch. */
+export function mentionedCutaways(candidates: readonly CutawayCandidate[], words: readonly SpokenWord[], from: number, to: number): PlacedCutaway[] {
+  return placeMentioned(candidates, words, { from, to, gap: 0 }, storyKept(candidates));
 }
 
 type InOrder = (placed: readonly PlacedCutaway[], rank: number, start: number) => boolean;

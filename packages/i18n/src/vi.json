@@ -7319,7 +7319,6 @@
   "Search your footage": "Tìm trong cảnh quay",
   "Shortest, s": "Ngắn nhất, giây",
   "Speech": "Lời nói",
-  "Speech when there is a transcript, otherwise pictures": "Lời nói khi có bản chép lời, nếu không thì hình ảnh",
   "Standard": "Tiêu chuẩn",
   "This browser did not save the last change. Free some site storage, or use a smaller logo.": "Trình duyệt chưa lưu thay đổi cuối. Hãy giải phóng bộ nhớ trang hoặc dùng logo nhỏ hơn.",
   "This project": "Dự án này",
@@ -7367,5 +7366,9 @@
   "Accurate": "Chính xác",
   "Downloads about 760 MB the first time. Without a graphics card it needs several minutes for each minute of speech.": "Lần đầu tải khoảng 760 MB. Nếu không có card đồ họa, mỗi phút lời nói cần vài phút.",
   "Downloads about 100 MB the first time. Mishears more words.": "Lần đầu tải khoảng 100 MB. Nghe nhầm nhiều từ hơn.",
-  "Editing requests are long. Set the context length to 64k in Ollama's settings.": "Yêu cầu chỉnh sửa khá dài. Hãy đặt độ dài ngữ cảnh thành 64k trong cài đặt Ollama."
+  "Editing requests are long. Set the context length to 64k in Ollama's settings.": "Yêu cầu chỉnh sửa khá dài. Hãy đặt độ dài ngữ cảnh thành 64k trong cài đặt Ollama.",
+  "What suits the footage: a voice-over, speech or pictures": "Theo cảnh quay: lời dẫn, lời nói hoặc hình ảnh",
+  "Voice-over": "Lời dẫn",
+  "Start and end on the speaker, and show the other clips while the voice carries on": "Mở đầu và kết thúc bằng người nói, và chiếu các clip khác trong khi giọng nói tiếp tục",
+  "From what is said.": "Theo những gì được nói."
 }

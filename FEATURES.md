@@ -62,6 +62,9 @@ Upstream capabilities were audited from code, tests and [docs/known-limitations.
 | Area | Status | Notes |
 | --- | --- | --- |
 | First cut from raw clips | Verified | Hook, cutaways, captions, music, call to action. Also on seven real phone clips with the public site, on a MacBook Air |
+| Voice-over cut: speaker, other clips under the voice, the work with music, speaker | Verified | `create-first-cut`, `first-cut-voiceover.test.ts`, and seven real phone clips in a browser without a graphics card. Which clip shows what is only known from names, notes or descriptions |
+| Voice and music at matching levels in automatic cuts | Verified | `levels.test.ts`, `sound-levels.test.ts`, and measured on the real clips |
+| Captions by phrase with key words in colour | Implemented | `caption-phrases.test.ts`, `caption-draw.test.ts`. Names are found by their capitals, so this works best in English |
 | Cutaways over the words that mention them | Implemented | `cutaways.test.ts`. Matches file names, notes and descriptions by word, not by meaning |
 | Several ad versions | Verified | Different opening footage and titles, each its own sequence |
 | Before and after ordering | Verified | From file names or descriptions |

@@ -67,6 +67,11 @@ describe("wordTimesHold", () => {
     expect(wordTimesHold(line(Array.from({ length: 21 }, () => null)), 18)).toBe(false);
     expect(wordTimesHold(line([0, 0.4, 0.8, 1.2, 1.6, 2, ...Array.from({ length: 12 }, () => 9)]), 18)).toBe(false);
   });
+  it("rejects a few words at the very end, which is all that was left of fifteen seconds of speech", () => {
+    expect(wordTimesHold(line([15.1, 15.1, 15.1, 15.1, 15.1]), 15.1)).toBe(false);
+    expect(wordTimesHold(line([null, null]), 12)).toBe(false);
+    expect(wordTimesHold(line([1.2, 1.6, 14.9]), 15)).toBe(true);
+  });
 });
 
 it("phrasesWithoutWords keeps phrases inside their piece and claims no word times", () => {

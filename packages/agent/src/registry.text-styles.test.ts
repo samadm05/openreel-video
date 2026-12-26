@@ -89,6 +89,13 @@ describe("text and caption style agent tools", () => {
     expect((await executeTool("set_caption_style", {}, host)).ok).toBe(false);
   });
 
+  it("lets a chosen position win over a line that was set for the caption", async () => {
+    const { host } = setup();
+    await executeTool("set_caption_style", { cueSettings: { line: 66, snapToLines: false, align: "left" } }, host);
+    await executeTool("set_caption_style", { style: { position: "top" } }, host);
+    expect(host.getProject().timeline.subtitles.map((c) => [c.style?.position, c.cueSettings])).toEqual([["top", { align: "left" }], ["top", { align: "left" }]]);
+  });
+
   it("saves, lists, applies and deletes text styles", async () => {
     const { host, undo } = setup();
     await executeTool("update_text_clip", { clipId: "t1", updates: { style: { color: "#ff0000", fontSize: 99 } } }, host);

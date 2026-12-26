@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_FFMPEG, E2E_FFPROBE } from "./env";
-import { FILES, makeAdFootage, newProject, openWithFootage, sequenceState as state } from "./ad-footage";
+import { FILES, WORK, makeAdFootage, newProject, openWithFootage, sequenceState as state } from "./ad-footage";
 import { seek, settle, snapStable } from "./helpers";
 
 /**
@@ -58,6 +58,70 @@ test("one long recording becomes separate captioned shorts, and the recording st
   expect(spans[1][0]).toBeGreaterThanOrEqual(spans[0][1] - 0.1);
   await page.evaluate(() => (window as any).__openreelE2E.project.getState().undo());
   expect((await state(page)).active.tracks.flatMap((t: any) => t.clips)).toEqual([]);
+});
+
+test("a talk and enough other clips become a voice-over: the speaker, the work under the voice, the work with music, the speaker", async ({ page }, testInfo) => {
+  test.setTimeout(240_000);
+  await newProject(page);
+  await openWithFootage(page, [...Object.values(FILES), ...WORK]);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByLabel("What is this video for?").fill("Window cleaning for homeowners");
+  await page.getByLabel("Length in seconds").fill("32");
+  await page.getByRole("combobox", { name: "Music" }).click();
+  await page.getByRole("option", { name: "music.wav" }).click();
+  await page.getByRole("switch", { name: "Listen for speech" }).click();
+  await page.getByRole("switch", { name: "Keep people in frame" }).click();
+  await expect(page.getByRole("radio", { name: "Auto" }).last()).toBeChecked();
+  await page.getByRole("button", { name: "Make first cut" }).click();
+  await expect(page.getByTestId("create-result")).toBeVisible({ timeout: 150_000 });
+  await settle(page);
+
+  const made = (await state(page)), cut = made.active, talkId = made.media.find((m: any) => m.name === "owner-talk.mp4")!.id;
+  expect(cut.duration).toBeGreaterThan(26);
+  expect(cut.duration).toBeLessThanOrEqual(33);
+  const main = cut.tracks.find((t: any) => t.name === "Main")!.clips, cover = cut.tracks.find((t: any) => t.name === "Cutaways")!.clips;
+  main.reduce((end: number, clip: any) => { expect(Math.abs(clip.start - end)).toBeLessThan(0.034); return clip.start + clip.duration; }, 0);
+  expect([main[0].mediaId, main.at(-1).mediaId]).toEqual([talkId, talkId]);
+  // From the end of the opening line, other clips are on screen until the speaker comes back.
+  const quiet = main.filter((clip: any) => clip.mediaId !== talkId);
+  expect(quiet.length).toBeGreaterThan(0);
+  const covered = cover.reduce((end: number, clip: any) => { expect(clip.mediaId).not.toBe(talkId); expect(Math.abs(clip.start - end)).toBeLessThan(0.034); return clip.start + clip.duration; }, cover[0].start);
+  expect(cover[0].start).toBeLessThan(5.6);
+  expect(Math.abs(covered - quiet[0].start)).toBeLessThan(0.1);
+  // Phrases that stand still, in one place, with what the video is about in colour. None while nobody speaks.
+  const silent = { from: quiet[0].start, to: quiet.at(-1).start + quiet.at(-1).duration };
+  expect(cut.captions.length).toBeGreaterThan(5);
+  for (const caption of cut.captions) {
+    expect([caption.animation ?? "none", caption.line]).toEqual(["none", 66]);
+    expect(caption.words).toBeLessThanOrEqual(8);
+    expect(caption.start >= silent.to - 0.05 || caption.end <= silent.from + 0.7).toBe(true);
+  }
+  const key = cut.captions.find((caption: any) => caption.key.length && caption.end - caption.start > 0.6)!;
+  expect(key).toBeDefined();
+  await seek(page, (key.start + key.end) / 2);
+  await snapStable(page, "voiceover");
+  await page.screenshot({ path: testInfo.outputPath("voice-over.png") });
+  // The key word is yellow in the picture, and that comes from the caption and not from the clip behind it.
+  const yellow = () => page.evaluate(() => {
+    const program = document.querySelector('canvas[aria-label^="Program frame"]') as HTMLCanvasElement, copy = document.createElement("canvas");
+    copy.width = 540; copy.height = 960;
+    const g = copy.getContext("2d", { willReadFrequently: true })!;
+    g.drawImage(program, 0, 0, 540, 960);
+    const { data } = g.getImageData(0, 560, 540, 140);
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i] > 235 && Math.abs(data[i + 1] - 225) < 14 && Math.abs(data[i + 2] - 26) < 22) count += 1;
+    return count;
+  });
+  const lit = await yellow();
+  await page.evaluate((time) => {
+    const store = (window as any).__openreelE2E.project.getState(), cue = store.project.timeline.subtitles.find((c: any) => c.startTime <= time && c.endTime > time);
+    store.updateSubtitle(cue.id, { words: cue.words.map(({ emphasis: _emphasis, ...word }: any) => word) });
+  }, (key.start + key.end) / 2);
+  await settle(page);
+  await snapStable(page, "voiceover-plain");
+  const plain = await yellow();
+  console.log(`yellow pixels with and without the key word: ${lit}, ${plain}`);
+  expect(lit - plain).toBeGreaterThan(150);
 });
 
 test("raw footage becomes three branded 30-second vertical ads that stay editable, undo, export and reopen", async ({ page }, testInfo) => {

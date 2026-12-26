@@ -7,6 +7,9 @@ Changes made in this fork of [OpenReel Video](https://github.com/Augani/openreel
 ### Added
 
 - **Create panel.** Makes a first cut, several ad versions or shorts from raw footage, and searches the footage. Works on the device with no connected model.
+- **Voice-over cuts.** Create can open on the speaker, show the other clips while the voice carries on, let the music come up over the work for a while, and come back to the speaker for the invitation. Auto picks this when there is enough to show; it can also be chosen under "Built around".
+- **Balanced sound.** Create measures how loud each spoken line and the music are. Lines get one loudness as far as they can go without distortion, and the music is set against the voice instead of keeping whatever level its file has.
+- **Phrase captions.** A voice-over cut gets still captions of a few words, broken where a reader would, with names, numbers and what the video is about in the accent colour.
 - **People stay in frame.** When a cut has another shape than the footage, shots are cropped around people instead of the centre. Someone who moves is followed. It can be switched off.
 - **Cutaways follow the words.** In a cut built from speech, a picture whose name or description matches a spoken word is shown as that word is said.
 - **Choice of speech model in Create.** Accurate or fast, with the download size and what each costs in time or mistakes.
@@ -36,6 +39,10 @@ Changes made in this fork of [OpenReel Video](https://github.com/Augani/openreel
 
 ### Fixed
 
+- Correcting a word in an animated caption changed the text but not the picture, which kept drawing the misheard word. The correction now takes over the time and look of the word it replaces, and undo brings back both.
+- The first words of a recording could be lost: the speech model placed a whole greeting at the end of its fifteen seconds, and it was thrown away with the sentence that followed. Such a piece is listened to again in halves.
+- A clip called "before" was not recognised as the before shot, so a cut could show the result first.
+- The Position buttons of a caption did nothing when the caption had a line of its own.
 - A cut built from speech showed nothing but the speaker when the other clips had sound on them. The speech model wrote "-" or "*cough*" for street noise, and those clips were taken for more speakers. Sounds are no longer kept as words, and a clip without speech is remembered as such.
 - The speech model listened to every clip twice: once to find the language and once for the words. It now listens once, which halves the time for a short clip and gives the same words.
 - A cut could open with "give us a call", ask for it twice, or keep two takes of one line. It now asks once, at the end, and keeps the fullest take.

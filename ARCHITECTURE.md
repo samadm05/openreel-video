@@ -59,6 +59,7 @@ A model on the user's own computer gets a shorter tool list (`services/agent/sho
 `planFirstCut` (planning) and `buildFirstCut` (project data) are separate on purpose: a plan can be tested and explained without a project, and every chosen piece carries a reason.
 
 - With speech: score sentences, keep the fullest take of each, drop fillers and remarks made in passing, open on the strongest line and keep the rest in spoken order. Up to 90 seconds, one invitation to act ("give us a call") closes the cut; it never opens one. The wording rules for takes work in any language, those for invitations and remarks in English only.
+- As a voice-over (`first-cut-voiceover.ts`): greeting and what the video is about on camera, then other footage from the end of the greeting to the last word, each clip once before any comes back; a part without speech where the music is alone; the speaker again with the invitation. Auto uses it up to 90 seconds when there are at least three other clips that cover the voice, otherwise the cut stays on the speaker. Its captions are phrases (`caption-phrases.ts`) with `emphasis` on key words; the look can be changed like any caption.
 - Other shots go over the words that mention them, over jumps in the speaker's picture and over long stretches (`cutaways.ts`), close enough together to show every clip once.
 - Without speech: score shots, spread the cut across the clips, snap to beats when the music has a clear one.
 - When the words end before the length that was asked for and there is a call to action, an unused shot closes the cut under it.
@@ -66,6 +67,7 @@ A model on the user's own computer gets a shorter tool list (`services/agent/sho
 - When clips are named or described as before and after, the problem is shown before the result.
 - An empty sequence is filled in place. Otherwise each cut gets a new sequence, so existing work is never replaced.
 - When the frame crops the footage, the cut is planned first, people are looked for only in the chosen moments, and the cut is then built with those crops (`framing.ts`, `people-framing.ts`). A steady crop is an ordinary clip position; a camera move is position keyframes. The source is never cropped.
+- What a cut uses is also measured for loudness (`sound-levels.ts`) before it is built. `planLevels` turns that into ordinary clip volumes: speech to -16 LUFS with peaks under -1.5 dB, music 3 LU above the voice in the part without speech of a voice-over, and 4 LU below it, before ducking, when somebody talks throughout. A music volume that was asked for is kept. Montages keep the level of the music file.
 - Too little usable footage gives a shorter cut and a notice, never padding.
 
 The Create panel (`services/first-cut/create-cut.ts`) and the assistant's `create_first_cut`, `build_sequence` and `create_shorts` tools share this code. The panel needs no connected model.

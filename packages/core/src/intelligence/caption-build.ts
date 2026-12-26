@@ -1,13 +1,8 @@
-import type { Clip, CaptionAnimationStyle, Subtitle, SubtitleStyle } from "../types/timeline";
+import type { Clip, CaptionAnimationStyle, CueSettings, Subtitle, SubtitleStyle } from "../types/timeline";
 import { findFillerWords, type TranscriptWord } from "../captions/transcript";
+import { CLAUSE_END, groupPhrases, phraseWords, SENTENCE_END, type CaptionWord, type TimedWord } from "./caption-phrases";
 
-/** A spoken word on the sequence. */
-export interface TimedWord {
-  readonly text: string;
-  readonly start: number;
-  readonly end: number;
-  readonly speaker?: string;
-}
+export type { CaptionWord, TimedWord } from "./caption-phrases";
 
 /** Whether source time maps to sequence time by a constant, forward speed. */
 export const hasLinearForwardTime = (clip: Pick<Clip, "reversed" | "speed" | "speedKeyframes" | "freezeFrames">): boolean =>
@@ -45,10 +40,16 @@ export interface CaptionBuildOptions {
   readonly language?: string;
   readonly removeFillers?: boolean;
   readonly idPrefix: string;
+  /** Where the captions stand, when the style's position is not enough. */
+  readonly cueSettings?: CueSettings;
+  /**
+   * Whole phrases that are easy to read at a glance: evenly filled, never broken inside a name, without commas and full
+   * stops, in Title Case when it is English, with names and numbers as key words. `terms` are other words to bring
+   * out, as `footageTerms`; each stands out the first time it is said.
+   */
+  readonly phrases?: { readonly terms?: ReadonlySet<string> };
 }
 
-const SENTENCE_END = /[.!?…]["')\]”’]*$/;
-const CLAUSE_END = /[,;:–—]["')\]”’]*$/;
 const SAFE_FILLERS = ["um", "umm", "uh", "uhh", "uhm", "er", "erm", "hmm"];
 
 /** Group timed words into short captions that follow the phrasing: sentence ends, pauses, then length limits. */
@@ -63,10 +64,11 @@ export function buildCaptions(input: readonly TimedWord[], options: CaptionBuild
     const drop = new Set(findFillerWords(indexed, SAFE_FILLERS).flatMap((f) => indexed.slice(f.wordStart, f.wordEnd + 1).map((w) => w.index)));
     words = words.filter((_, index) => !drop.has(index));
   }
-  const groups: TimedWord[][] = [];
+  const groups: CaptionWord[][] = [];
   let group: TimedWord[] = [];
   const flush = () => { if (group.length) groups.push(group); group = []; };
-  for (const word of words) {
+  if (options.phrases) groups.push(...phraseWords(groupPhrases(words, { maxWords, maxChars, maxGap }), options.phrases.terms));
+  else for (const word of words) {
     const last = group[group.length - 1];
     if (last) {
       const chars = group.reduce((sum, w) => sum + w.text.length + 1, 0) + word.text.length;
@@ -80,14 +82,17 @@ export function buildCaptions(input: readonly TimedWord[], options: CaptionBuild
     const startTime = items[0].start;
     const spokenEnd = items[items.length - 1].end;
     const nextStart = groups[index + 1]?.[0].start ?? Infinity;
-    const endTime = Math.max(spokenEnd, Math.min(nextStart, startTime + minDuration));
+    // Still phrases stay up until the next one, so that they do not flicker in short pauses.
+    const held = options.phrases && nextStart - spokenEnd < maxGap ? nextStart : spokenEnd;
+    const endTime = Math.max(held, Math.min(nextStart, startTime + minDuration));
     return {
       id: `${options.idPrefix}-${index}`,
       text: items.map((w) => w.text).join(" "),
       startTime,
       endTime,
-      words: items.map((w) => ({ text: w.text, startTime: w.start, endTime: w.end })),
+      words: items.map((w) => ({ text: w.text, startTime: w.start, endTime: w.end, ...(w.emphasis ? { emphasis: true } : {}) })),
       ...(options.style ? { style: options.style } : {}),
+      ...(options.cueSettings ? { cueSettings: options.cueSettings } : {}),
       ...(options.animationStyle && options.animationStyle !== "none" ? { animationStyle: options.animationStyle } : {}),
       ...(options.language ? { language: options.language } : {}),
       ...(items[0].speaker ? { speaker: items[0].speaker } : {}),

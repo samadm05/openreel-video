@@ -34,6 +34,9 @@ const TALK = talk();
 /** The footage: a talk whose words are known, a dirty window, a clean one, and a click track. */
 export const FILES = { talk: join(DIR, "owner-talk.mp4"), before: join(DIR, "before-dirty-window.mp4"), after: join(DIR, "after-clean-window.mp4"), music: join(DIR, "music.wav") };
 
+/** More of the work, for a cut that shows it while the voice carries on. */
+export const WORK = ["hose", "ladder", "van"].map((name) => join(DIR, `${name}.mp4`));
+
 /** Renders the footage once; later runs find it in the temporary directory. */
 export function makeAdFootage(): void {
   mkdirSync(DIR, { recursive: true });
@@ -44,6 +47,7 @@ export function makeAdFootage(): void {
     "-vf", "drawbox=x='260+20*sin(t*3)':y=90:w=120:h=180:color=0xd9a066:t=fill", ...x264, "-shortest"]);
   make(FILES.before, ["-f", "lavfi", "-i", "color=c=0x4a4030:size=640x360:rate=30:duration=7", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono:d=7", "-vf", "noise=alls=30:allf=t", ...x264, "-shortest"]);
   make(FILES.after, ["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=7", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono:d=7", ...x264, "-shortest"]);
+  WORK.forEach((file, i) => make(file, ["-f", "lavfi", "-i", `testsrc2=size=640x360:rate=30:duration=9,hue=h=${60 + i * 90}`, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono:d=9", ...x264, "-shortest"]));
   make(FILES.music, ["-f", "lavfi", "-i", "aevalsrc=exprs='0.5*sin(2*PI*110*t)*exp(-18*mod(t,0.5))':s=48000:d=40"]);
 }
 
@@ -53,7 +57,7 @@ export const sequenceState = (page: Page) => page.evaluate(() => {
   const describe = (s: any) => ({
     id: s.id, name: s.name, width: s.settings.width, height: s.settings.height, duration: s.timeline.duration,
     tracks: s.timeline.tracks.map((t: any) => ({ name: t.name, clips: t.clips.map((c: any) => ({ mediaId: c.mediaId, start: c.startTime, duration: c.duration, inPoint: c.inPoint })) })),
-    captions: s.timeline.subtitles.map((c: any) => ({ start: c.startTime, end: c.endTime, text: c.text, highlight: c.style?.highlightColor, animation: c.animationStyle as string | undefined, words: c.words?.length ?? 0 })),
+    captions: s.timeline.subtitles.map((c: any) => ({ start: c.startTime, end: c.endTime, text: c.text, line: c.cueSettings?.line as number | undefined, key: (c.words ?? []).filter((w: any) => w.emphasis).map((w: any) => w.text as string), highlight: c.style?.highlightColor, animation: c.animationStyle as string | undefined, words: c.words?.length ?? 0 })),
     titles: (project.textClips ?? []).filter((c: any) => s.timeline.tracks.some((t: any) => t.id === c.trackId)).map((c: any) => ({ text: c.text, start: c.startTime, end: c.startTime + c.duration, box: c.style.backgroundBox?.color })),
   });
   const active = { id: project.activeSequenceId, name: "", settings: project.settings, timeline: project.timeline };

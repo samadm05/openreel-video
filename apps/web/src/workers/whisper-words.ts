@@ -12,12 +12,13 @@ const SHORTEST = 0.04;
 const FASTEST = 9;
 const RUSH = 6;
 
-/** Whether the word times can be true. Lost ones are missing, or many words at one moment, often after the end of the piece. */
+/** Whether the word times can be true. Lost ones are missing, or many words at one moment, often at or after the end of the piece. */
 export function wordTimesHold(chunks: readonly WhisperChunk[], length: number): boolean {
   const starts = chunks.filter((c) => /[\p{L}\p{N}]/u.test(c.text)).map((c) => c.timestamp[0]);
+  const known = starts.filter((s): s is number => s !== null && s < length - SHORTEST);
+  // Even a handful of words counts: they can be all that is left of a long piece in which much more was said.
+  if (known.length < starts.length * (starts.length < RUSH ? 0.5 : 0.7)) return false;
   if (starts.length < RUSH) return true;
-  const known = starts.filter((s): s is number => s !== null && s < length);
-  if (known.length < starts.length * 0.7) return false;
   const rushed = new Set<number>();
   for (let i = RUSH - 1; i < known.length; i++) if (known[i] - known[i - RUSH + 1] < (RUSH - 1) / FASTEST) for (let k = i - RUSH + 1; k <= i; k++) rushed.add(k);
   return rushed.size < known.length * 0.3;

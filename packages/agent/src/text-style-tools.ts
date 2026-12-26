@@ -69,6 +69,11 @@ function readScroll(value: unknown): TextScroll {
 }
 
 const CUE_ALIGN = ["start", "center", "end", "left", "right"];
+/** A line of its own would override the position. */
+function withoutLine({ line: _line, lineAlign: _lineAlign, snapToLines: _snapToLines, ...rest }: CueSettings): CueSettings | undefined {
+  return Object.keys(rest).length ? rest : undefined;
+}
+
 function readCueSettings(value: Record<string, unknown>): CueSettings {
   const out: { -readonly [K in keyof CueSettings]: CueSettings[K] } = {};
   const num = (key: string, lo: number, hi: number): number | undefined => {
@@ -155,7 +160,7 @@ export const TEXT_STYLE_TOOLS: RegisteredTool[] = [
       const subtitles = host.getProject().timeline.subtitles.map((s): Subtitle => {
         if (!ids.has(s.id)) return s;
         const { cueSettings: prior, ...rest } = s;
-        const nextCue = clearCue ? undefined : cueSettings ? { ...prior, ...cueSettings } : prior;
+        const nextCue = clearCue ? undefined : cueSettings ? { ...prior, ...cueSettings } : style?.position && prior ? withoutLine(prior) : prior;
         return {
           ...rest,
           ...(style ? { style: { ...DEFAULT_CAPTION_STYLE, ...s.style, ...style } as SubtitleStyle } : {}),

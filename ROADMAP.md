@@ -8,7 +8,7 @@ Ordered work for this fork. Status of single features is in [FEATURES.md](FEATUR
 | 2. Core editor | Upstream editor passes its suites. One preview and export mismatch found and fixed: animated captions |
 | 3. Assistant edits the real project, with review and rollback | Done, also with free local models. Hosted provider pending |
 | 4. Media intelligence | On-device analysis, search and cache done. Semantic search pending |
-| 5. Automatic first cut | Done for speech and montage, with people kept in frame |
+| 5. Automatic first cut | Done for voice-over, speech and montage, with people kept in frame |
 | 6. Brand kits, versions, shorts | Mostly done. Reference-driven editing pending |
 | 7. Production | Not started |
 
@@ -18,7 +18,7 @@ Ordered work for this fork. Status of single features is in [FEATURES.md](FEATUR
 2. **More real footage.** One job-site shoot was cut into an ad and exposed thirteen faults, and running Create on the same clips seven more. All are fixed (see [TESTING.md](TESTING.md)). Still open from it: looking at footage is slow without a graphics card, the speech model mishears some names, and the sound of a video cannot be placed on an audio track. *Needs: more footage, ideally with several speakers.*
 3. **Voice isolation from an iPhone's spatial recording.** macOS 26 can separate the voice using all four microphones of a Spatial Audio clip. On two street recordings that lifted the voice 14 to 21 dB above the noise and kept more words than Enhance Speech at full strength. It was tried with a small program outside the editor; the desktop app could offer it beside Enhance Speech. A browser cannot.
 4. **Give MCP and the headless runner the footage tools.** Move the tool bodies behind the shared registry in `packages/agent`.
-5. **Reference pacing.** Measure shot lengths, brightness and caption density of a video the user supplies, and offer them as settings.
+5. **Reference pacing.** The voice-over style was modelled by hand on a finished ad the user supplied: its order, shot lengths, caption phrasing and music level. Do that measuring in the editor for any video the user supplies, and offer the result as settings.
 6. **Semantic search.** An embedding adapter behind the existing search, local first and optional.
 7. **Brand intro, outro and music.** Extend the kit and the first-cut builder.
 8. **Framing beyond people.** Products, hands and several speakers.

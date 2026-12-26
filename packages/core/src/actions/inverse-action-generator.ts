@@ -932,11 +932,9 @@ export class InverseActionGenerator {
         );
         if (!subtitle) return null;
 
-        return this.createInverseAction(action, "subtitle/update", {
+        return this.createInverseAction(action, "subtitle/replace", {
           subtitleId: action.params.subtitleId,
-          text: subtitle.text,
-          startTime: subtitle.startTime,
-          endTime: subtitle.endTime,
+          subtitle: { ...subtitle },
         });
       }
 

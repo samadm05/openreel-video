@@ -69,6 +69,8 @@ function renderWordHighlight(
     let color: string | undefined;
     if (isActive) {
       color = highlightColor;
+    } else if (word.emphasis) {
+      color = highlightColor;
     } else if (isUpcoming && upcomingColor) {
       color = upcomingColor;
     }
@@ -105,7 +107,7 @@ function renderWordByWord(
         segments: [
           {
             text: lastWord.text,
-            style: "normal",
+            style: lastWord.emphasis ? "highlighted" : "normal",
             opacity: 1,
             scale: 1,
             offsetY: 0,
@@ -212,7 +214,7 @@ function renderBounce(
 
     return {
       text: word.text,
-      style: isActive ? "active" : "normal",
+      style: isActive ? "active" : word.emphasis ? "highlighted" : "normal",
       opacity: bounceProgress,
       scale: 0.5 + bounceProgress * 0.5,
       offsetY: 20 * (1 - bounceProgress),
@@ -246,13 +248,24 @@ function renderTypewriter(
 
     return {
       text: word.text,
-      style: "normal",
+      style: word.emphasis ? "highlighted" : "normal",
       opacity,
       scale: 1,
       offsetY: 0,
     };
   });
 
+  return { segments, visible: true };
+}
+
+/** Whether a caption without an animation has to be drawn word by word, because some of its words have a colour of their own. */
+export const hasKeyWords = (subtitle: Pick<Subtitle, "text" | "words">): boolean =>
+  !!subtitle.words?.some((word) => word.emphasis) &&
+  subtitle.words.map((word) => word.text).join(" ") === subtitle.text.trim().replace(/\s+/g, " ");
+
+/** Every word at rest, with the key words in the highlight colour. */
+export function renderKeyWords(subtitle: Subtitle): AnimatedCaptionFrame {
+  const segments = (subtitle.words ?? []).map((word): WordSegment => ({ text: word.text, style: word.emphasis ? "highlighted" : "normal", opacity: 1, scale: 1, offsetY: 0 }));
   return { segments, visible: true };
 }
 

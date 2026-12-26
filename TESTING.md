@@ -71,6 +71,7 @@ The three failures were transcript exports that fetch the ffmpeg core from `unpk
 | End-to-end, new tests | `agent-review`, `create-first-cut` (2), `caption-animation-parity`, `create-people-framing`, `create-from-speech` (once with each speech model), `undecodable-video` (2), `spatial-audio-clip`: all passed |
 | End-to-end, after the sound fixes | `enhance-speech`, `reduce-reverb`, `audio-repair` and `audio-channels`: 18 passed |
 | End-to-end, repeated after the real-footage fixes | 20 of 21 passed: captions, first cuts, speech, review, titles, export queue, audio stems and the production build. `audio-stems-export` › Brickwall Limiter fails: the limiter stays under its ceiling but is 1.3 dB quieter than the test allows. An older build gives the same value, and this fork has not touched the audio engine |
+| After the voice-over style | core 7277, web 3746, agent 738 passed. Browser: `create-first-cut` (3), `create-from-speech`, `create-people-framing`, `agent-review`, `caption-animation-parity`, `source-transcripts` and `transcript` (3): all passed. The planner was also run on 12,000 random mixes of clips: no gaps, repeated pictures or shots under 0.85 s |
 
 The 30-second ad was exported in full: 1080×1920 H.264 with AAC sound. At four moments the preview and the exported file differ by less than 5 out of 255 on average.
 
@@ -173,6 +174,22 @@ Create was then run on the seven clips and a piece of music, with the accurate s
 | Ending | A second, misheard invitation | The invitation, then a picture under the call to action |
 
 The first column is a production build from before the changes, served on the Mac itself. The second is the public site. Reusing the first pass of the speech model took the last 120 seconds off; with both models it wrote the same words as before (`whisper-encoding.test.ts` checks that the library in use still allows it). The model mishears the names of a business and a place in these recordings. Captions can be corrected by hand.
+
+### Voice-over style against a finished ad
+
+The user supplied an ad that a video editor had cut from the same shoot. Create was run on the clips again, for the same length, and the two were compared. This was done in the browser here, on small copies of the clips because there is no graphics card, with a transcript made earlier; it has not been repeated on the MacBook.
+
+| | Finished ad | Create |
+| --- | --- | --- |
+| Length | 37.3 s | 37.0 s |
+| Speaker on camera at the start | 3.6 s | 3.2 s |
+| Voice over other clips | 13.9 s | 15.7 s, no clip twice in a row |
+| Work with only music | 14.4 s, 2 to 3 shots | 12.6 s, 3 shots |
+| Speaker with the invitation at the end | 5.4 s | 5.6 s |
+| Music without speech against the voice | 2.8 LU louder | 2.3 LU louder (9 LU before the levels were measured) |
+| Loudness of the whole | -8.4 LUFS | -16.3 LUFS (-20.5 before) |
+
+The cut was exported before the levels were added: 1080x1920 H.264 with AAC, 37.0 s, with the captions as in the preview. The loudness is measured on the mix that the export uses. What a person still does better: showing the sign when the place is named, without anybody having named the clip, and leaving out a line that says the same as another in different words.
 
 ## Acceptance scenarios
 

@@ -26,7 +26,7 @@ Contracts of the tools available to the in-app assistant. The much larger deskto
 
 | Tool | Contract |
 | --- | --- |
-| `create_first_cut` | Goal, length, pace and approach to a finished sequence: shots or spoken lines, cutaways, titles, captions, music. `variants` makes up to six versions with different openings. Refused when captions are asked for and none of the footage has a transcript although it has sound. |
+| `create_first_cut` | Goal, length, pace and approach (`voiceover`, `talking`, `montage`, or automatic) to a finished sequence: shots or spoken lines, cutaways, titles, captions, music. Captions follow the approach unless a style is given. `variants` makes up to six versions with different openings. Refused when captions are asked for and none of the footage has a transcript although it has sound. |
 | `build_sequence` | The model picks the source ranges. Played in order without gaps; a range with `overlayAt` is a silent cutaway. |
 | `create_shorts` | One new captioned sequence per passage. |
 | `soften_cuts` | Calmer cuts in one step. Main clips show more of their own footage and cutaways stay longer; captions, titles and music move along. Never adds words that were left out. The video gets longer. |

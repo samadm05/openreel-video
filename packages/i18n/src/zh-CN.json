@@ -7319,7 +7319,6 @@
   "Search your footage": "搜索素材",
   "Shortest, s": "最短（秒）",
   "Speech": "语音",
-  "Speech when there is a transcript, otherwise pictures": "有文字稿时按语音，否则按画面",
   "Standard": "标准",
   "This browser did not save the last change. Free some site storage, or use a smaller logo.": "浏览器未能保存上次更改。请释放网站存储空间，或使用更小的标志。",
   "This project": "此项目",
@@ -7367,5 +7366,9 @@
   "Accurate": "精确",
   "Downloads about 760 MB the first time. Without a graphics card it needs several minutes for each minute of speech.": "首次使用约下载 760 MB。没有显卡时，每分钟语音需要几分钟。",
   "Downloads about 100 MB the first time. Mishears more words.": "首次使用约下载 100 MB。听错的词更多。",
-  "Editing requests are long. Set the context length to 64k in Ollama's settings.": "编辑请求较长。请在 Ollama 设置中将上下文长度设为 64k。"
+  "Editing requests are long. Set the context length to 64k in Ollama's settings.": "编辑请求较长。请在 Ollama 设置中将上下文长度设为 64k。",
+  "What suits the footage: a voice-over, speech or pictures": "按素材选择：旁白、讲话或画面",
+  "Voice-over": "旁白",
+  "Start and end on the speaker, and show the other clips while the voice carries on": "以讲话者开头和结尾，讲话继续时展示其他片段",
+  "From what is said.": "来自所说的内容。"
 }

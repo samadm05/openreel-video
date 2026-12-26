@@ -103,7 +103,7 @@ describe("talking first cut", () => {
   });
   it("shows every clip when there is room for it, and lays pictures over the places where the speaker's picture jumps", () => {
     const pictures = ["one", "two", "three"].map((id) => entry(id, 6));
-    const { segments } = planFirstCut([footage[0], ...pictures], brief({ targetDuration: 30, pacing: "fast" }));
+    const { segments } = planFirstCut([footage[0], ...pictures], brief({ targetDuration: 30, pacing: "fast", approach: "talking" }));
     const broll = segments.filter((s) => s.layer === "overlay").sort((a, b) => a.start - b.start);
     expect(new Set(broll.map((s) => s.mediaId)).size).toBe(3);
     broll.slice(1).forEach((s, i) => expect(s.start - broll[i].start - broll[i].duration).toBeGreaterThan(1.2));

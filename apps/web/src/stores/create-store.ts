@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { FirstCutApproach } from "@openreel/core/intelligence";
 import type { CreateResult } from "../services/first-cut/create-cut";
 import type { MadeCut, MadeShort } from "../services/first-cut/first-cut-service";
 import { DEFAULT_WHISPER_MODEL, type WhisperModelKey } from "../workers/whisper-models";
@@ -12,7 +13,7 @@ export interface CreateJob { readonly kind: CreateKind; readonly projectId: stri
 export interface CreateOutcome { readonly kind: CreateKind; readonly projectId: string; readonly cuts: readonly (MadeCut & Partial<MadeShort>)[]; readonly problems: readonly string[]; readonly framedShots: number }
 
 export interface CutDraft {
-  goal: string; shape: string; seconds: number; pacing: "calm" | "balanced" | "fast"; approach: "auto" | "talking" | "montage"; hooks: string; cta: string | null; variants: number;
+  goal: string; shape: string; seconds: number; pacing: "calm" | "balanced" | "fast"; approach: FirstCutApproach; hooks: string; cta: string | null; variants: number;
   captions: boolean; transcribe: boolean; speechModel: WhisperModelKey; musicMediaId: string | null; useBrand: boolean; followPeople: boolean; leftOut: readonly string[];
 }
 export interface ShortsDraft { goal: string; shape: string; count: number; min: number; max: number; captions: boolean; speechModel: WhisperModelKey; useBrand: boolean; followPeople: boolean; leftOut: readonly string[] }

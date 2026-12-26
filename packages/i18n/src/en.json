@@ -7319,7 +7319,6 @@
   "Search your footage": "Search your footage",
   "Shortest, s": "Shortest, s",
   "Speech": "Speech",
-  "Speech when there is a transcript, otherwise pictures": "Speech when there is a transcript, otherwise pictures",
   "Standard": "Standard",
   "This browser did not save the last change. Free some site storage, or use a smaller logo.": "This browser did not save the last change. Free some site storage, or use a smaller logo.",
   "This project": "This project",
@@ -7367,5 +7366,9 @@
   "Accurate": "Accurate",
   "Downloads about 760 MB the first time. Without a graphics card it needs several minutes for each minute of speech.": "Downloads about 760 MB the first time. Without a graphics card it needs several minutes for each minute of speech.",
   "Downloads about 100 MB the first time. Mishears more words.": "Downloads about 100 MB the first time. Mishears more words.",
-  "Editing requests are long. Set the context length to 64k in Ollama's settings.": "Editing requests are long. Set the context length to 64k in Ollama's settings."
+  "Editing requests are long. Set the context length to 64k in Ollama's settings.": "Editing requests are long. Set the context length to 64k in Ollama's settings.",
+  "What suits the footage: a voice-over, speech or pictures": "What suits the footage: a voice-over, speech or pictures",
+  "Voice-over": "Voice-over",
+  "Start and end on the speaker, and show the other clips while the voice carries on": "Start and end on the speaker, and show the other clips while the voice carries on",
+  "From what is said.": "From what is said."
 }

@@ -7319,7 +7319,6 @@
   "Search your footage": "Hledat v záběrech",
   "Shortest, s": "Nejkratší, s",
   "Speech": "Řeč",
-  "Speech when there is a transcript, otherwise pictures": "Řeč, pokud existuje přepis, jinak obraz",
   "Standard": "Standardní",
   "This browser did not save the last change. Free some site storage, or use a smaller logo.": "Prohlížeč poslední změnu neuložil. Uvolněte místo v úložišti webu nebo použijte menší logo.",
   "This project": "Tento projekt",
@@ -7367,5 +7366,9 @@
   "Accurate": "Přesný",
   "Downloads about 760 MB the first time. Without a graphics card it needs several minutes for each minute of speech.": "Poprvé stáhne asi 760 MB. Bez grafické karty potřebuje na každou minutu řeči několik minut.",
   "Downloads about 100 MB the first time. Mishears more words.": "Poprvé stáhne asi 100 MB. Častěji přeslechne slova.",
-  "Editing requests are long. Set the context length to 64k in Ollama's settings.": "Požadavky na úpravy jsou dlouhé. V nastavení Ollamy zvolte délku kontextu 64k."
+  "Editing requests are long. Set the context length to 64k in Ollama's settings.": "Požadavky na úpravy jsou dlouhé. V nastavení Ollamy zvolte délku kontextu 64k.",
+  "What suits the footage: a voice-over, speech or pictures": "Co se k záběrům hodí: komentář, řeč nebo obrázky",
+  "Voice-over": "Komentář",
+  "Start and end on the speaker, and show the other clips while the voice carries on": "Začne a skončí na mluvčím a během řeči ukazuje ostatní klipy",
+  "From what is said.": "Podle toho, co se říká."
 }

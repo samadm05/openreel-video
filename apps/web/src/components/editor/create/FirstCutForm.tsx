@@ -5,7 +5,6 @@ import { useProjectStore } from "../../../stores/project-store";
 import { activeBrand, brandLook, ensureBrandLogo, findBrandLogo, useBrandStore } from "../../../stores/brand-store";
 import { useCreateStore } from "../../../stores/create-store";
 import { createFirstCuts, footageOf } from "../../../services/first-cut/create-cut";
-import { DEFAULT_CUT_CAPTIONS } from "../../../services/first-cut/first-cut-service";
 import { aspectOf, Choice, Field, FootagePicker, JobProgress, NumberField, Option, Shape, SpeechModel } from "./parts";
 import { CutResults } from "./CutResults";
 import { useKnownFootage } from "./speech";
@@ -33,7 +32,7 @@ export function FirstCutForm({ onAddMedia }: { onAddMedia: () => void }): JSX.El
     return createFirstCuts({
       name: t("First cut"), goal: draft.goal.trim(), targetDuration: Math.min(3600, Math.max(3, draft.seconds || 30)), pacing: draft.pacing, approach: draft.approach, variants: draft.variants,
       mediaIds: chosen.map((item) => item.id), aspect: aspectOf(draft.shape), followPeople: draft.followPeople,
-      captions: draft.captions ? { ...DEFAULT_CUT_CAPTIONS, ...(withBrand && brand.captionStyle ? { animationStyle: brand.captionStyle } : {}) } : null,
+      captions: draft.captions ? (withBrand && brand.captionStyle ? { animationStyle: brand.captionStyle } : {}) : null,
       ...(hooks.length ? { hookTexts: hooks } : {}), ...(cta.trim() ? { ctaText: cta.trim() } : {}),
       ...(draft.musicMediaId && music.some((m) => m.id === draft.musicMediaId) ? { musicMediaId: draft.musicMediaId } : {}),
       ...(withBrand ? { look: brandLook(brand) } : {}), ...(logoMediaId ? { logoMediaId } : {}),
@@ -59,7 +58,8 @@ export function FirstCutForm({ onAddMedia }: { onAddMedia: () => void }): JSX.El
       </div>
       <Choice label={t("Pace")} value={draft.pacing} disabled={busy} onChange={(pacing) => edit({ pacing })} options={[{ value: "calm", label: t("Calm") }, { value: "balanced", label: t("Balanced") }, { value: "fast", label: t("Fast") }]} />
       <Choice label={t("Built around")} value={draft.approach} disabled={busy} onChange={(approach) => edit({ approach })} options={[
-        { value: "auto", label: t("Auto"), title: t("Speech when there is a transcript, otherwise pictures") }, { value: "talking", label: t("Speech"), title: t("Keep the strongest lines and cover cuts with other shots") }, { value: "montage", label: t("Pictures"), title: t("Cut between the best shots") },
+        { value: "auto", label: t("Auto"), title: t("What suits the footage: a voice-over, speech or pictures") },
+        { value: "voiceover", label: t("Voice-over"), title: t("Start and end on the speaker, and show the other clips while the voice carries on") }, { value: "talking", label: t("Speech"), title: t("Keep the strongest lines and cover cuts with other shots") }, { value: "montage", label: t("Pictures"), title: t("Cut between the best shots") },
       ]} />
       <Field label={draft.variants > 1 ? t("Opening titles, one per version") : t("Opening title")}>{(id) => (
         <Textarea id={id} rows={draft.variants > 1 ? 3 : 1} value={draft.hooks} disabled={busy} maxLength={700} className="min-h-[30px] resize-none text-[12px]" placeholder={t("Optional")} onChange={(event) => edit({ hooks: event.target.value })} />
@@ -73,7 +73,7 @@ export function FirstCutForm({ onAddMedia }: { onAddMedia: () => void }): JSX.El
           <SelectContent><SelectItem value={NO_MUSIC}>{t("No music")}</SelectItem>{music.map((m) => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}</SelectContent>
         </Select>
       )}</Field>}
-      <Option label={t("Captions")} hint={t("Word by word, from what is said.")} checked={draft.captions} disabled={busy} onChange={(captions) => edit({ captions })} />
+      <Option label={t("Captions")} hint={t("From what is said.")} checked={draft.captions} disabled={busy} onChange={(captions) => edit({ captions })} />
       {untranscribed.length > 0 && <Option label={t("Listen for speech")} checked={draft.transcribe} disabled={busy} onChange={(transcribe) => edit({ transcribe })}
         hint={t("Needed for captions and for cutting to what is said. Runs on this device.")} />}
       {untranscribed.length > 0 && draft.transcribe && <SpeechModel value={draft.speechModel} disabled={busy} onChange={(speechModel) => edit({ speechModel })} />}

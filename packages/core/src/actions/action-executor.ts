@@ -68,6 +68,7 @@ import "./handlers";
 import { calculateProjectDuration } from "../timeline/project-duration";
 import { reconcileGraphicInstances } from "../graphic-templates/instances";
 import { reconcileMulticamAudio } from "../multicam/fixed-audio";
+import { withCaptionText } from "../captions/cue-words";
 
 interface MutableProjectItems {
   textClips?: TextClip[];
@@ -2429,8 +2430,7 @@ export class ActionExecutor {
         timeline.subtitles = (timeline.subtitles || []).map((s: Subtitle) =>
           s.id === params.subtitleId
             ? {
-                ...s,
-                ...(params.text !== undefined && { text: params.text }),
+                ...(params.text !== undefined && params.text !== s.text ? withCaptionText(s, params.text) : s),
                 ...(params.startTime !== undefined && {
                   startTime: params.startTime,
                 }),

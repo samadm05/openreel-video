@@ -105,6 +105,13 @@ export function SubtitleInspector({ subtitle }: { subtitle: Subtitle }) {
     const current = currentSubtitle();
     if (current) update({ style: { ...DEFAULT_STYLE, ...current.style, ...changes } });
   };
+  /** The chosen position counts from now on, so a line that was set for the caption no longer overrides it. */
+  const place = (position: SubtitleStyle["position"]) => {
+    const current = currentSubtitle();
+    if (!current) return;
+    const { line: _line, lineAlign: _lineAlign, snapToLines: _snapToLines, ...cue } = current.cueSettings ?? {};
+    update({ style: { ...DEFAULT_STYLE, ...current.style, position }, cueSettings: Object.keys(cue).length ? cue : undefined });
+  };
   const uploadFont = async (file: File) => {
     const initial = currentSubtitle();
     if (!initial) return;
@@ -136,7 +143,7 @@ export function SubtitleInspector({ subtitle }: { subtitle: Subtitle }) {
         onCommit={endTime => { const current = currentSubtitle(); if (!current || endTime <= current.startTime) return false; update({ endTime }); }} /></Field>
     </div></Section>
     <Section title={t("Position")}><RadioGroup aria-label={t("Subtitle position")} value={style.position}
-      onValueChange={position => updateStyle({ position: position as SubtitleStyle["position"] })} className="grid grid-cols-3 gap-2">
+      onValueChange={position => place(position as SubtitleStyle["position"])} className="grid grid-cols-3 gap-2">
       {(["top", "center", "bottom"] as const).map(position => <Label key={position}
         className="relative cursor-pointer rounded-[7px] border border-transparent bg-bg-2 p-2 text-center text-xs font-normal capitalize text-fg has-[:checked]:border-accent has-[[data-state=checked]]:border-accent has-[[data-state=checked]]:bg-selected focus-within:ring-2 focus-within:ring-ring hover:bg-bg-3">
         <RadioGroupItem aria-label={position} value={position} className="sr-only" />{position}

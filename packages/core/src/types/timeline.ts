@@ -671,6 +671,8 @@ export interface SubtitleWord {
   readonly text: string;
   readonly startTime: number;
   readonly endTime: number;
+  /** A key word: drawn in the style's highlight colour, whatever is being said. */
+  readonly emphasis?: boolean;
 }
 
 export interface Subtitle {

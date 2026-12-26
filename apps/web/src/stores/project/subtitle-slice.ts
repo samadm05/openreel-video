@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from "uuid";
 import type { StoreApi } from "zustand";
 import type { ProjectState } from "../project-store";
+import { withCaptionText } from "@openreel/core/captions/cue-words";
 import { useEngineStore } from "../engine-store";
 import { loadEngineModules } from "../../services/lazy-engines";
 
@@ -107,11 +108,12 @@ export function createSubtitleSlice(_set: Set, get: Get): SubtitleSlice {
         (s) => s.id === subtitleId,
       );
       if (!current) return;
+      const corrected = updates.text !== undefined && updates.text !== current.text && !updates.words ? withCaptionText(current, updates.text) : current;
       void get().executeAction({
         type: "subtitle/replace",
         id: uuidv4(),
         timestamp: Date.now(),
-        params: { subtitleId, subtitle: { ...current, ...updates } },
+        params: { subtitleId, subtitle: { ...corrected, ...updates } },
       });
     },
 
