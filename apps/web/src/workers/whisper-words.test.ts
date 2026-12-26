@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import webPackage from "../../package.json";
-import { cropAttentionToSound, CROPS_TOO_LATE, phrasesFromWords, phrasesWithoutWords, wordTimesHold } from "./whisper-words";
+import { addMissedSpeech, cropAttentionToSound, CROPS_TOO_LATE, phrasesFromWords, phrasesWithoutWords, wordTimesHold, type WhisperPhrase } from "./whisper-words";
 
 const word = (text: string, start: number | null, end: number | null) => ({ text, timestamp: [start, end] as const });
 
@@ -78,4 +78,33 @@ it("phrasesWithoutWords keeps phrases inside their piece and claims no word time
   expect(phrasesWithoutWords([{ text: " Hello there.", timestamp: [0, 2] }, { text: " Bye", timestamp: [2, null] }], 30, 4)).toEqual([
     { text: "Hello there.", timestamp: [30, 32] }, { text: "Bye", timestamp: [32, 34] },
   ]);
+});
+
+describe("addMissedSpeech", () => {
+  /** A phrase of evenly spoken words. */
+  const said = (text: string, start: number, end: number): WhisperPhrase => {
+    const texts = text.split(" "), each = (end - start) / texts.length;
+    return { text, timestamp: [start, end], words: texts.map((t, i) => ({ text: t, start: start + i * each, end: start + (i + 1) * each })) };
+  };
+  const late = [said("Today we are out here at the harbor.", 39.3, 41.2)];
+
+  it("listens again to a beginning that gave no words, and puts what was said there first", async () => {
+    const hear = vi.fn(async (start: number) => [said("What is up everyone, my name is Robin.", start + 1.2, start + 4.2), said("Today we clean windows.", start + 4.4, start + 7)]);
+    const phrases = await addMissedSpeech(late, 30, 42, hear);
+    expect(hear.mock.calls).toEqual([[30, 39.3]]);
+    expect(phrases.map((p) => p.text)).toEqual(["What is up everyone, my name is Robin.", "Today we clean windows.", "Today we are out here at the harbor."]);
+  });
+  it("listens again between and after words too, but not to ordinary pauses", async () => {
+    const hear = vi.fn(async () => []);
+    await addMissedSpeech([said("We wash every window.", 1, 3), said("By hand.", 6, 7), said("Call us today.", 12, 13)], 0, 20, hear);
+    expect(hear.mock.calls).toEqual([[7, 12], [13, 20]]);
+  });
+  it("adds nothing when the gap holds noise", async () => {
+    for (const noise of [[], [said("*sad music*", 36, 36.4)], [said("Okay.", 38, 38.3)], [said("Thank you for watching.", 38, 38.9)]]) expect(await addMissedSpeech(late, 30, 42, async () => noise)).toEqual(late);
+  });
+  it("leaves a piece alone in which nobody speaks", async () => {
+    const hear = vi.fn(async () => []), humming = [said("*Humming*", 5.4, 6)];
+    expect(await addMissedSpeech(humming, 0, 9, hear)).toEqual(humming);
+    expect(hear).not.toHaveBeenCalled();
+  });
 });

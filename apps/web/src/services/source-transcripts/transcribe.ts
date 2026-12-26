@@ -1,7 +1,7 @@
 import { speechOnly, type MediaItem, type Subtitle } from "@openreel/core";
 import { backgroundTasks } from "@openreel/core/tasks/task-registry";
 import { loadAudioBuffer } from "../../utils/load-audio-buffer";
-import { audioBufferToWhisperSamples } from "../../utils/whisper-audio";
+import { audioBufferToWhisperSamples, WHISPER_SAMPLE_RATE } from "../../utils/whisper-audio";
 import { DEFAULT_WHISPER_MODEL, WHISPER_MODELS, type WhisperModelKey } from "../../workers/whisper-models";
 import { isDesktopRenderer } from "../../workers/whisper-threads";
 import type { SpokenWord } from "../../workers/whisper-words";
@@ -43,47 +43,44 @@ export async function transcribeMediaItem(media: MediaItem, options: TranscribeO
   const blob = await mediaBlobOf(media);
   if (!blob) throw new Error("Reconnect the source media before transcribing it.");
   const model = options.model ?? DEFAULT_WHISPER_MODEL;
-  const context = new AudioContext();
-  try {
-    const buffer = await loadAudioBuffer(context, blob, {
-      onProgress: (p) => options.onProgress?.(p.progress * 0.2, p.message),
+  // Decoding straight to the rate of the model keeps an hour of sound small and takes no time on this thread.
+  const context = new OfflineAudioContext(1, 1, WHISPER_SAMPLE_RATE);
+  const buffer = await loadAudioBuffer(context, blob, {
+    onProgress: (p) => options.onProgress?.(p.progress * 0.2, p.message),
+  });
+  if (!buffer) throw new Error("The audio of this clip could not be decoded.");
+  const samples = audioBufferToWhisperSamples(buffer);
+  const chunks = await withSpeechWorker(model, (worker, loaded) => new Promise<WorkerChunk[]>((resolve, reject) => {
+    const requestId = crypto.randomUUID();
+    const listening = new AbortController(), { signal } = listening;
+    const settle = <T>(finish: (value: T) => void) => (value: T) => { listening.abort(); finish(value); };
+    const succeed = settle(resolve), fail = settle<unknown>(reject);
+    const abort = () => fail(new DOMException("Aborted", "AbortError"));
+    if (options.signal?.aborted) return abort();
+    options.signal?.addEventListener("abort", abort, { once: true, signal });
+    options.onProgress?.(loaded ? 0.5 : 0.2, loaded ? "Transcribing on this device…" : `Loading ${WHISPER_MODELS[model].shortLabel}…`);
+    worker.addEventListener("message", (event: MessageEvent<Record<string, unknown>>) => {
+      if (event.data.requestId !== requestId) return;
+      const type = event.data.type;
+      if (type === "model-progress") {
+        const value = Number(event.data.progress ?? 0);
+        options.onProgress?.(0.2 + Math.min(1, value > 1 ? value / 100 : value) * 0.3, "Loading the speech model…");
+      } else if (type === "transcription-progress") options.onProgress?.(0.5 + 0.5 * Math.min(1, Math.max(0, Number(event.data.progress ?? 0))), "Transcribing on this device…");
+      else if (type === "result") succeed((event.data.chunks as WorkerChunk[] | undefined) ?? []);
+      else if (type === "error") fail(new Error(String(event.data.message ?? "Local transcription failed.")));
+    }, { signal });
+    // The worker itself broke down, for example because it could not be loaded.
+    worker.addEventListener("error", (event) => fail(new Error(event.message || "The speech model stopped unexpectedly.")), { signal });
+    worker.postMessage({
+      requestId,
+      type: "transcribe",
+      audio: samples,
+      model,
+      language: options.language,
+      desktop: isDesktopRenderer(),
     });
-    if (!buffer) throw new Error("The audio of this clip could not be decoded.");
-    const samples = audioBufferToWhisperSamples(buffer);
-    const chunks = await withSpeechWorker(model, (worker, loaded) => new Promise<WorkerChunk[]>((resolve, reject) => {
-      const requestId = crypto.randomUUID();
-      const listening = new AbortController(), { signal } = listening;
-      const settle = <T>(finish: (value: T) => void) => (value: T) => { listening.abort(); finish(value); };
-      const succeed = settle(resolve), fail = settle<unknown>(reject);
-      const abort = () => fail(new DOMException("Aborted", "AbortError"));
-      if (options.signal?.aborted) return abort();
-      options.signal?.addEventListener("abort", abort, { once: true, signal });
-      options.onProgress?.(loaded ? 0.5 : 0.2, loaded ? "Transcribing on this device…" : `Loading ${WHISPER_MODELS[model].shortLabel}…`);
-      worker.addEventListener("message", (event: MessageEvent<Record<string, unknown>>) => {
-        if (event.data.requestId !== requestId) return;
-        const type = event.data.type;
-        if (type === "model-progress") {
-          const value = Number(event.data.progress ?? 0);
-          options.onProgress?.(0.2 + Math.min(1, value > 1 ? value / 100 : value) * 0.3, "Loading the speech model…");
-        } else if (type === "transcription-progress") options.onProgress?.(0.5 + 0.5 * Math.min(1, Math.max(0, Number(event.data.progress ?? 0))), "Transcribing on this device…");
-        else if (type === "result") succeed((event.data.chunks as WorkerChunk[] | undefined) ?? []);
-        else if (type === "error") fail(new Error(String(event.data.message ?? "Local transcription failed.")));
-      }, { signal });
-      // The worker itself broke down, for example because it could not be loaded.
-      worker.addEventListener("error", (event) => fail(new Error(event.message || "The speech model stopped unexpectedly.")), { signal });
-      worker.postMessage({
-        requestId,
-        type: "transcribe",
-        audio: samples,
-        model,
-        language: options.language,
-        desktop: isDesktopRenderer(),
-      });
-    }));
-    return speechOnly(chunksToCues(chunks, buffer.duration, `st-${media.id.slice(0, 8)}`));
-  } finally {
-    void context.close().catch(() => undefined);
-  }
+  }));
+  return speechOnly(chunksToCues(chunks, buffer.duration, `st-${media.id.slice(0, 8)}`));
 }
 
 /** Transcribe as a tracked background task, so it shows in the Background Tasks panel and can be cancelled. */

@@ -6,7 +6,7 @@ import { useProjectStore } from "../../../stores/project-store";
 import { useTimelineStore } from "../../../stores/timeline-store";
 import { useUIStore } from "../../../stores/ui-store";
 import { loadAudioBuffer } from "../../../utils/load-audio-buffer";
-import { audioBufferToWhisperSamples } from "../../../utils/whisper-audio";
+import { audioBufferToWhisperSamples, WHISPER_SAMPLE_RATE } from "../../../utils/whisper-audio";
 import { DEFAULT_WHISPER_MODEL, WHISPER_MODELS, isWhisperModelKey, type WhisperModelKey } from "../../../workers/whisper-models";
 import { isDesktopRenderer } from "../../../workers/whisper-threads";
 import type { SpokenWord } from "../../../workers/whisper-words";
@@ -77,7 +77,6 @@ export function useAutoCaptions({ clipId, clipIds, sourceTrackId, sourceLabel, m
   const busyRef = useRef(false);
   const generation = useRef(0);
   const cancelRequest = useRef<(() => void) | null>(null);
-  const audioContextRef = useRef<AudioContext | null>(null);
   const ownerRef = useRef<CaptionOwner | null>(null);
   const progressScope = useRef({ index: 0, total: 1 });
   const [isAdding, setIsAdding] = useState(false);
@@ -129,8 +128,6 @@ export function useAutoCaptions({ clipId, clipIds, sourceTrackId, sourceLabel, m
   const cancel = useCallback(() => {
     generation.current += 1;
     releaseWorker();
-    void audioContextRef.current?.close().catch(() => undefined);
-    audioContextRef.current = null;
     busyRef.current = false;
     setWorkerState("idle");
     setModelBackends({});
@@ -145,7 +142,7 @@ export function useAutoCaptions({ clipId, clipIds, sourceTrackId, sourceLabel, m
     ownerRef.current = null;
     setSegments([]);
     setError(null);
-    return () => { generation.current += 1; releaseWorker(); void audioContextRef.current?.close().catch(() => undefined); };
+    return () => { generation.current += 1; releaseWorker(); };
   }, [projectId, cancel, releaseWorker]);
 
   // Mirror the local transcription run into the unified background-task panel. One row per run:
@@ -354,8 +351,9 @@ export function useAutoCaptions({ clipId, clipIds, sourceTrackId, sourceLabel, m
     setProgress(0);
     setProgressMessage("Extracting selected clip audio…");
 
-    let audioContext: AudioContext | null = null;
     try {
+      // Decoding straight to the rate of the speech model keeps long recordings small.
+      const audioContext = new OfflineAudioContext(1, 1, WHISPER_SAMPLE_RATE);
       const allSegments: CaptionTranscriptSegment[] = [];
       // Retain only the preceding decode to reuse adjacent trims without
       // caching decoded audio for the entire track.
@@ -371,10 +369,6 @@ export function useAutoCaptions({ clipId, clipIds, sourceTrackId, sourceLabel, m
           throw new Error("Reconnect the source media before creating captions.");
         }
         if (request !== generation.current) return;
-        if (!audioContext) {
-          audioContext = new AudioContext();
-          audioContextRef.current = audioContext;
-        }
         const previousDecode = decodeCache.previous;
         const audioBuffer: AudioBuffer | null = previousDecode?.blob === sourceBlob && previousDecode.audioTrackIndex === clip.audioTrackIndex
           ? previousDecode.buffer : await loadAudioBuffer(audioContext, sourceBlob, {
@@ -467,8 +461,6 @@ export function useAutoCaptions({ clipId, clipIds, sourceTrackId, sourceLabel, m
       releaseWorker(); setWorkerState("idle"); setModelBackends({});
       setError(reason instanceof Error ? reason.message : "Local transcription failed.");
     } finally {
-      await audioContext?.close().catch(() => undefined);
-      if (audioContextRef.current === audioContext) audioContextRef.current = null;
       if (request === generation.current) { busyRef.current = false; setIsTranscribing(false); }
     }
   }, [canTranscribe, sources, sourceTrackId, sourceLabel, projectId, releaseWorker, runWorker, selectedModel, sourceIsCurrent, workerState]);

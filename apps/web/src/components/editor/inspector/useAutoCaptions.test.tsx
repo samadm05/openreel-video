@@ -11,7 +11,7 @@ import { loadAudioBuffer } from "../../../utils/load-audio-buffer";
 import { audioBufferToWhisperSamples } from "../../../utils/whisper-audio";
 
 vi.mock("../../../utils/load-audio-buffer", () => ({ loadAudioBuffer: vi.fn(async () => ({ duration: 10 })) }));
-vi.mock("../../../utils/whisper-audio", () => ({ audioBufferToWhisperSamples: vi.fn(() => new Float32Array(160)) }));
+vi.mock("../../../utils/whisper-audio", () => ({ WHISPER_SAMPLE_RATE: 16_000, audioBufferToWhisperSamples: vi.fn(() => new Float32Array(160)) }));
 class FakeWorker extends EventTarget {
   static instances: FakeWorker[] = [];
   postMessage = vi.fn(); terminate = vi.fn();

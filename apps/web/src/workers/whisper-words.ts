@@ -63,6 +63,34 @@ export function phrasesFromWords(chunks: readonly WhisperChunk[], offset: number
   return phrases;
 }
 
+/** So long without a word, in a piece where somebody speaks, is worth a second look. */
+const UNHEARD = 4;
+/** Fewer words, or words in a small part of the gap, are what the model makes of noise. */
+const LEAST_WORDS = 4;
+const LEAST_SHARE = 0.3;
+
+const wordCount = (phrases: readonly WhisperPhrase[]) => phrases.reduce((sum, p) => sum + (p.words?.length ?? p.text.split(/\s+/).length), 0);
+
+/**
+ * The model sometimes skips the beginning or the middle of a piece, mostly where the voice is hardly louder than the
+ * street. `hear` listens to such a gap by itself, in seconds of the recording. What clearly is speech is added.
+ */
+export async function addMissedSpeech(phrases: readonly WhisperPhrase[], from: number, to: number, hear: (start: number, end: number) => Promise<WhisperPhrase[]>): Promise<WhisperPhrase[]> {
+  if (wordCount(phrases) < LEAST_WORDS) return [...phrases];
+  const spoken = phrases.flatMap((p) => p.words?.map(({ start, end }) => [start, end] as const) ?? [p.timestamp]);
+  const found: WhisperPhrase[] = [];
+  let at = from;
+  for (const [start, end] of [...spoken, [to, to] as const]) {
+    if (start - at >= UNHEARD) {
+      const again = await hear(at, start);
+      const lasts = again.length ? again[again.length - 1].timestamp[1] - again[0].timestamp[0] : 0;
+      if (wordCount(again) >= LEAST_WORDS && lasts >= (start - at) * LEAST_SHARE) found.push(...again);
+    }
+    at = Math.max(at, end);
+  }
+  return found.length ? [...phrases, ...found].sort((a, b) => a.timestamp[0] - b.timestamp[0]) : [...phrases];
+}
+
 /** The part of the speech model that turns attention into word times. */
 export interface WordAligner { _extract_token_timestamps(outputs: unknown, heads: unknown, frames?: number | null, precision?: number): unknown }
 /** The library version that is known to need `cropAttentionToSound`. Check it again after an upgrade. */

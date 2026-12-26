@@ -23,6 +23,8 @@ const FOLLOWING = new Set("up down out off away back ago too either again".split
 const OPENING = new Set("and but so because to for at in on with from before after when while who which that if or".split(" "));
 /** Common words that tell English from other languages. */
 const ENGLISH = new Set("the and to of is you we our your it this that for with are have they what be do on".split(" "));
+/** Said all the time and never what a video is about, even when its description uses them. */
+const PLAIN = new Set([...LEANING, ...FOLLOWING, ...OPENING, ...ENGLISH, ..."us me him hers ours yours theirs them get gets got getting here there now then just want need go going let".split(" ")]);
 const IDEAL_WORDS = 5;
 
 const bare = (text: string) => text.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
@@ -89,7 +91,7 @@ export function phraseWords(groups: readonly (readonly CaptionWord[])[], terms?:
   return groups.map((group) => {
     let marked = group.map((word): CaptionWord => (/\d/.test(word.text) ? { ...word, emphasis: true } : word));
     if (terms?.size && !marked.some((word) => word.emphasis)) {
-      const key = marked.findIndex((word) => footageTerms(word.text).some((term) => terms.has(term) && !said.has(term)));
+      const key = marked.findIndex((word) => !PLAIN.has(bare(word.text)) && footageTerms(word.text).some((term) => terms.has(term) && !said.has(term)));
       marked = marked.map((word, i) => (i === key ? { ...word, emphasis: true } : word));
     }
     for (const word of group) for (const term of footageTerms(word.text)) said.add(term);

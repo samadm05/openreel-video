@@ -22,7 +22,7 @@ Ordered work for this fork. Status of single features is in [FEATURES.md](FEATUR
 6. **Semantic search.** An embedding adapter behind the existing search, local first and optional.
 7. **Brand intro, outro and music.** Extend the kit and the first-cut builder.
 8. **Framing beyond people.** Products, hands and several speakers.
-9. **Production pass.** Long projects, memory, accessibility of the new panels, dependency and licence review.
+9. **Production pass.** Filter the sound that multicam's voice detector gets, as the speech model's now is. Long projects, memory, accessibility of the new panels, dependency and licence review.
 
 ## Risks
 

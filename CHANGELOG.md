@@ -41,6 +41,8 @@ Changes made in this fork of [OpenReel Video](https://github.com/Augani/openreel
 
 - Correcting a word in an animated caption changed the text but not the picture, which kept drawing the misheard word. The correction now takes over the time and look of the word it replaces, and undo brings back both.
 - The first words of a recording could be lost: the speech model placed a whole greeting at the end of its fifteen seconds, and it was thrown away with the sentence that followed. Such a piece is listened to again in halves.
+- The speech model could skip nine seconds of talking next to a street. When somebody speaks in a piece and four seconds or more of it gave no words, that part is listened to again by itself.
+- Sound was handed to the speech model without a filter, so hiss and traffic folded down onto the voice. It goes through the resampler that Enhance Speech uses, which is also five times faster now with the same result.
 - A clip called "before" was not recognised as the before shot, so a cut could show the result first.
 - The Position buttons of a caption did nothing when the caption had a line of its own.
 - A cut built from speech showed nothing but the speaker when the other clips had sound on them. The speech model wrote "-" or "*cough*" for street noise, and those clips were taken for more speakers. Sounds are no longer kept as words, and a clip without speech is remembered as such.

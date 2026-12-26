@@ -39,6 +39,21 @@ function kernelTable(): Float64Array {
   return table;
 }
 
+const greatestCommonDivisor = (a: number, b: number): number => (b ? greatestCommonDivisor(b, a % b) : a);
+
+/** Weights of the input samples around a position `offset` after one of them, from the sample `before` it on. */
+function kernelAt(offset: number, before: number, cutoff: number, support: number): Float64Array {
+  const table = kernelTable();
+  const weights = new Float64Array(Math.floor(offset + support) - before + 1);
+  for (let i = 0; i < weights.length; i += 1) {
+    const pos = Math.abs(before + i - offset) * cutoff * TABLE_STEPS;
+    const i0 = Math.floor(pos);
+    const frac = pos - i0;
+    weights[i] = table[i0] * (1 - frac) + table[i0 + 1] * frac;
+  }
+  return weights;
+}
+
 /** Output length for converting `length` samples from one rate to another (rounded, never below 1 for non-empty input). */
 export function resampledLength(length: number, from: number, to: number): number {
   if (length <= 0) return 0;
@@ -54,23 +69,25 @@ export function resample(input: Float32Array, from: number, to: number, outLengt
   if (from === to && outLength === input.length) return input;
   const out = new Float32Array(outLength);
   if (input.length === 0 || outLength === 0) return out;
-  const table = kernelTable();
-  const ratio = from / to;
   // Cutoff relative to the INPUT rate: below 1 when downsampling (anti-alias), 1 when upsampling.
   const cutoff = Math.min(1, to / from) * 0.98;
   const support = ZERO_CROSSINGS / cutoff;
   const n = input.length;
+  // Whole rates come back to the same position between two input samples again and again, so its weights are kept.
+  const divisor = Number.isInteger(from) && Number.isInteger(to) ? greatestCommonDivisor(from, to) : 0;
+  const steps = divisor ? to / divisor : 0;
+  const kept: Float64Array[] | null = steps > 0 && steps <= 1024 ? [] : null;
   for (let j = 0; j < outLength; j += 1) {
-    const centre = j * ratio;
-    const first = Math.max(0, Math.ceil(centre - support));
-    const last = Math.min(n - 1, Math.floor(centre + support));
+    const travelled = divisor ? j * (from / divisor) : 0;
+    const phase = divisor ? travelled % steps : 0;
+    const centre = divisor ? (travelled - phase) / steps : Math.floor((j * from) / to);
+    const offset = divisor ? phase / steps : (j * from) / to - centre;
+    const before = Math.ceil(offset - support);
+    const weights = kept ? (kept[phase] ??= kernelAt(offset, before, cutoff, support)) : kernelAt(offset, before, cutoff, support);
+    const start = centre + before;
+    const end = Math.min(weights.length, n - start);
     let acc = 0;
-    for (let k = first; k <= last; k += 1) {
-      const pos = Math.abs(k - centre) * cutoff * TABLE_STEPS;
-      const i0 = Math.floor(pos);
-      const frac = pos - i0;
-      acc += input[k] * (table[i0] * (1 - frac) + table[i0 + 1] * frac);
-    }
+    for (let i = Math.max(0, -start); i < end; i += 1) acc += input[start + i] * weights[i];
     out[j] = acc * cutoff;
   }
   return out;

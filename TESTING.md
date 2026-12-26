@@ -71,7 +71,7 @@ The three failures were transcript exports that fetch the ffmpeg core from `unpk
 | End-to-end, new tests | `agent-review`, `create-first-cut` (2), `caption-animation-parity`, `create-people-framing`, `create-from-speech` (once with each speech model), `undecodable-video` (2), `spatial-audio-clip`: all passed |
 | End-to-end, after the sound fixes | `enhance-speech`, `reduce-reverb`, `audio-repair` and `audio-channels`: 18 passed |
 | End-to-end, repeated after the real-footage fixes | 20 of 21 passed: captions, first cuts, speech, review, titles, export queue, audio stems and the production build. `audio-stems-export` › Brickwall Limiter fails: the limiter stays under its ceiling but is 1.3 dB quieter than the test allows. An older build gives the same value, and this fork has not touched the audio engine |
-| After the voice-over style | core 7277, web 3746, agent 738 passed. Browser: `create-first-cut` (3), `create-from-speech`, `create-people-framing`, `agent-review`, `caption-animation-parity`, `source-transcripts` and `transcript` (3): all passed. The planner was also run on 12,000 random mixes of clips: no gaps, repeated pictures or shots under 0.85 s |
+| After the voice-over style | core 7278, web 3751, agent 738 passed. Browser: `create-first-cut` (3), `create-from-speech`, `create-people-framing`, `agent-review`, `caption-animation-parity`, `source-transcripts` and `transcript` (3): all passed. The planner was also run on 12,000 random mixes of clips: no gaps, repeated pictures or shots under 0.85 s |
 
 The 30-second ad was exported in full: 1080×1920 H.264 with AAC sound. At four moments the preview and the exported file differ by less than 5 out of 255 on average.
 

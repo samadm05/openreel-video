@@ -1,48 +1,24 @@
-const WHISPER_SAMPLE_RATE = 16_000;
+import { resample } from "@openreel/core/audio/enhance/resample";
 
-/** Mix an AudioBuffer to mono and resample only the selected source range. */
+/** The rate the speech model listens at. Decoding at this rate is the quickest way to get there with a long recording. */
+export const WHISPER_SAMPLE_RATE = 16_000;
+
+/**
+ * Mix an AudioBuffer to mono and bring the selected source range to the rate of the speech model. What lies above the
+ * new range is filtered out: left in, hiss and traffic would fold down onto the voice and cost words.
+ */
 export function audioBufferToWhisperSamples(
   audioBuffer: AudioBuffer,
   startTime = 0,
   endTime = audioBuffer.duration,
 ): Float32Array {
-  const sourceRate = audioBuffer.sampleRate;
-  const startFrame = Math.max(
-    0,
-    Math.min(audioBuffer.length, Math.floor(startTime * sourceRate)),
-  );
-  const endFrame = Math.max(
-    startFrame,
-    Math.min(audioBuffer.length, Math.ceil(endTime * sourceRate)),
-  );
-  const sourceLength = endFrame - startFrame;
-  if (sourceLength === 0) return new Float32Array();
-
-  const outputLength = Math.max(
-    1,
-    Math.round((sourceLength * WHISPER_SAMPLE_RATE) / sourceRate),
-  );
-  const output = new Float32Array(outputLength);
-  const channels = Array.from(
-    { length: audioBuffer.numberOfChannels },
-    (_, index) => audioBuffer.getChannelData(index),
-  );
-  const sourceFramesPerOutput = sourceRate / WHISPER_SAMPLE_RATE;
-
-  for (let outputIndex = 0; outputIndex < outputLength; outputIndex += 1) {
-    const sourcePosition = startFrame + outputIndex * sourceFramesPerOutput;
-    const leftIndex = Math.min(endFrame - 1, Math.floor(sourcePosition));
-    const rightIndex = Math.min(endFrame - 1, leftIndex + 1);
-    const fraction = sourcePosition - leftIndex;
-    let mixed = 0;
-    for (const channel of channels) {
-      mixed +=
-        channel[leftIndex] +
-        (channel[rightIndex] - channel[leftIndex]) * fraction;
-    }
-    output[outputIndex] = mixed / channels.length;
+  const { sampleRate, length, numberOfChannels } = audioBuffer;
+  const from = Math.max(0, Math.min(length, Math.floor(startTime * sampleRate)));
+  const to = Math.max(from, Math.min(length, Math.ceil(endTime * sampleRate)));
+  const mono = new Float32Array(to - from);
+  for (let c = 0; c < numberOfChannels; c++) {
+    const channel = audioBuffer.getChannelData(c);
+    for (let i = from; i < to; i++) mono[i - from] += channel[i] / numberOfChannels;
   }
-
-  return output;
+  return resample(mono, sampleRate, WHISPER_SAMPLE_RATE);
 }
-

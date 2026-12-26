@@ -37,4 +37,9 @@ describe("phrase captions", () => {
     expect(buildCaptions(words, { idPrefix: "c", phrases: {} }).map((c) => c.endTime)).toEqual([1.1, 1.9, 4.8]);
     expect(buildCaptions(words, { idPrefix: "c" }).map((c) => c.endTime)).toEqual([0.8, 1.9, 4.8]);
   });
+
+  it("never brings out a common word, even when the description uses it", () => {
+    const marked = phrases(["We are helping a shop get ready.", "Give us a call."], ["us", "get", "help", "call"]).flatMap((cue) => (cue.words ?? []).filter((w) => w.emphasis).map((w) => w.text));
+    expect(marked).toEqual(["Helping", "Call"]);
+  });
 });

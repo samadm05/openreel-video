@@ -11,7 +11,7 @@ import {
 import { middlePause, soundTrimmer, speechWindows } from "./speech-windows";
 import { ortWasmPathsFor, pickOnnxThreads } from "./whisper-threads";
 import { encodeOnce, type WhisperEncoder } from "./whisper-encoding";
-import { cropAttentionToSound, CROPS_TOO_LATE, phrasesFromWords, phrasesWithoutWords, wordTimesHold, type WhisperChunk, type WhisperPhrase, type WordAligner } from "./whisper-words";
+import { addMissedSpeech, cropAttentionToSound, CROPS_TOO_LATE, phrasesFromWords, phrasesWithoutWords, wordTimesHold, type WhisperChunk, type WhisperPhrase, type WordAligner } from "./whisper-words";
 
 const MODEL_HOST = "https://huggingface.co/";
 
@@ -204,9 +204,20 @@ async function transcribe(transcriber: WhisperPipeline, audio: Float32Array, lan
       return phrasesWithoutWords(await run(piece, encoding, true), offset, length);
     }
   };
+  const listenAgain = async (from: number, to: number): Promise<WhisperPhrase[]> => {
+    const piece = audio.subarray(Math.round(from * SAMPLE_RATE), Math.round(to * SAMPLE_RATE)), length = piece.length / SAMPLE_RATE;
+    try {
+      const words = await run(piece, await encode(piece), "word");
+      return wordTimesHold(words, length) ? phrasesFromWords(words, from, length, heard) : [];
+    } catch (error) {
+      console.warn("[Whisper] A gap could not be listened to again", error);
+      return [];
+    }
+  };
   const phrases: WhisperPhrase[] = [];
   for (const [index, { start, end }] of windows.entries()) {
-    phrases.push(...(await listen(start, end, true, pieces[index])));
+    const first = await listen(start, end, true, pieces[index]);
+    phrases.push(...(await addMissedSpeech(first, start / SAMPLE_RATE, end / SAMPLE_RATE, listenAgain)));
     onProgress((index + 1) / windows.length);
   }
   return phrases;
